@@ -117,7 +117,24 @@ sequence:
     assert not r.error and not r.data["created"]
     assert hass.states.get("script.kitchen_radio_2").name == "Kitchen Radio Two"
 
-    print("6. save automation")
+    print("6. save that cannot load is rolled back")
+    # Stop configuration.yaml including scripts.yaml, so a saved script validates
+    # and is written, but is missing after the reload. The tool must restore the
+    # previous scripts.yaml, reload it and report an error.
+    conf_path = os.path.join(cfg, "configuration.yaml")
+    conf = open(conf_path).read()
+    open(conf_path, "w").write(conf.replace("script: !include scripts.yaml", "script: {}"))
+    before = open(os.path.join(cfg, "scripts.yaml")).read()
+    r = await call("mcp_config_editor__save_config", {"kind": "script", "key": "cannot_load", "config_yaml": "alias: Cannot load\nsequence: []\n"})
+    assert r.error and "restored" in r.data["error"], r.data
+    assert open(os.path.join(cfg, "scripts.yaml")).read() == before
+    open(conf_path, "w").write(conf)
+    await hass.services.async_call("script", "reload", blocking=True)
+    assert hass.states.get("script.kitchen_radio_2") is not None
+    assert hass.states.get("script.cannot_load") is None
+    print("   file restored, existing script back after reload: ok")
+
+    print("7. save automation")
     auto_yaml = """
 alias: Test automation
 triggers:
@@ -135,15 +152,15 @@ mode: single
     assert hass.states.get("input_boolean.test_switch").state == "on"
     print("   automation fired and ran script: ok")
 
-    print("7. invalid automation rejected")
+    print("8. invalid automation rejected")
     r = await call("mcp_config_editor__save_config", {"kind": "automation", "key": "test_auto_2", "config_yaml": "alias: x\ntriggers: []\nactions:\n  - action: 5\n"})
     assert r.error
 
-    print("8. save scene")
+    print("9. save scene")
     r = await call("mcp_config_editor__save_config", {"kind": "scene", "key": "test_scene", "config_yaml": "name: Test scene\nentities:\n  input_boolean.test_switch: 'off'\n"})
     assert not r.error and r.data["entity_id"], r.data
 
-    print("9. delete automation and script and scene")
+    print("10. delete automation and script and scene")
     r = await call("mcp_config_editor__delete_config", {"kind": "automation", "key": "test_auto_1"})
     assert not r.error and hass.states.get("automation.test_automation") is None
     r = await call("mcp_config_editor__delete_config", {"kind": "script", "key": "kitchen_radio_2"})
@@ -153,7 +170,7 @@ mode: single
     r = await call("mcp_config_editor__delete_config", {"kind": "scene", "key": "missing"})
     assert r.error
 
-    print("10. invalid YAML text")
+    print("11. invalid YAML text")
     r = await call("mcp_config_editor__save_config", {"kind": "script", "key": "x", "config_yaml": "alias: [unclosed"})
     assert r.error
 
@@ -162,7 +179,7 @@ mode: single
         print(f"--- {name}\n{open(os.path.join(cfg, name)).read()}")
     print("backups:", sorted(os.listdir(os.path.join(cfg, "mcp_config_editor_backups"))))
 
-    print("11. unload entry removes tools")
+    print("12. unload entry removes tools")
     entry = hass.config_entries.async_entries("mcp_config_editor")[0]
     await hass.config_entries.async_unload(entry.entry_id)
     api2 = await llm.async_get_api(hass, "homeassistant", ctx(admin))
