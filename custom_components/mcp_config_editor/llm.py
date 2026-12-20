@@ -13,11 +13,9 @@ if the reload fails or leaves the entity missing or unavailable.
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import dataclass
 import os
 import shutil
-import time
 from typing import Any
 
 import probatio
@@ -43,10 +41,10 @@ from homeassistant.helpers.llm import (
 from homeassistant.util.file import write_utf8_file_atomic
 from homeassistant.util.yaml import dump, load_yaml
 
-from .const import BACKUP_DIR, DOMAIN, KEEP_BACKUPS_PER_FILE
+from .common import backup_file, relative_backup, require_admin, write_lock
+from .const import DOMAIN
+from .dashboards import DASHBOARD_PROMPT, DASHBOARD_TOOLS
 from .safety import UnsafeConfigError, check_no_public_webhooks, parse_config_yaml
-
-_LOCK_KEY = f"{DOMAIN}_lock"
 
 PROMPT = (
     "Use mcp_config_editor__save_config to create or update scripts, automations "
@@ -104,11 +102,6 @@ KINDS: dict[str, _Kind] = {
 }
 
 
-def _lock(hass: HomeAssistant) -> asyncio.Lock:
-    """Return the lock that serialises writes."""
-    return hass.data.setdefault(_LOCK_KEY, asyncio.Lock())
-
-
 # --- file helpers, run in the executor -------------------------------------
 
 
@@ -122,26 +115,6 @@ def _write(path: str, data: Any) -> None:
     # Dump before opening the file, so a dump error does not truncate it.
     contents = dump(data)
     write_utf8_file_atomic(path, contents)
-
-
-def _backup(config_dir: str, path: str) -> str | None:
-    """Copy the file to the backup folder and prune old copies."""
-    if not os.path.isfile(path):
-        return None
-    backup_dir = os.path.join(config_dir, BACKUP_DIR)
-    os.makedirs(backup_dir, exist_ok=True)
-    base = os.path.splitext(os.path.basename(path))[0]
-    stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{int(time.time() * 1000) % 1000:03d}"
-    dest = os.path.join(backup_dir, f"{base}-{stamp}.yaml")
-    shutil.copy2(path, dest)
-    copies = sorted(
-        name
-        for name in os.listdir(backup_dir)
-        if name.startswith(f"{base}-") and name.endswith(".yaml")
-    )
-    for old in copies[:-KEEP_BACKUPS_PER_FILE]:
-        os.remove(os.path.join(backup_dir, old))
-    return dest
 
 
 def _restore(backup: str, path: str) -> None:
@@ -246,11 +219,11 @@ async def _save(
 
     path = hass.config.path(kind.path)
     value = _ordered(kind, key, config)
-    async with _lock(hass):
+    async with write_lock(hass):
         data = await _load(hass, kind, path)
         existed = _put(kind, data, key, value)
         backup = await hass.async_add_executor_job(
-            _backup, hass.config.config_dir, path
+            backup_file, hass.config.config_dir, path
         )
         await hass.async_add_executor_job(_write, path, data)
 
@@ -279,18 +252,18 @@ async def _save(
         "created": not existed,
         "entity_id": entity_id,
         "state": state.state if state else None,
-        "backup": os.path.relpath(backup, hass.config.config_dir) if backup else None,
+        "backup": relative_backup(hass, backup),
     }
 
 
 async def _delete(hass: HomeAssistant, kind: _Kind, key: str) -> dict[str, Any]:
     path = hass.config.path(kind.path)
-    async with _lock(hass):
+    async with write_lock(hass):
         data = await _load(hass, kind, path)
         if not _remove(kind, data, key):
             raise HomeAssistantError(f"No {kind.domain} with key '{key}' in {kind.path}.")
         backup = await hass.async_add_executor_job(
-            _backup, hass.config.config_dir, path
+            backup_file, hass.config.config_dir, path
         )
         await hass.async_add_executor_job(_write, path, data)
         if entity_id := _entity_id(hass, kind, key):
@@ -299,20 +272,8 @@ async def _delete(hass: HomeAssistant, kind: _Kind, key: str) -> dict[str, Any]:
     return {
         "deleted": True,
         "entity_id": entity_id,
-        "backup": os.path.relpath(backup, hass.config.config_dir) if backup else None,
+        "backup": relative_backup(hass, backup),
     }
-
-
-async def _require_admin(hass: HomeAssistant, llm_context: LLMContext) -> None:
-    """Defence in depth: the Home Assistant API already requires an admin."""
-    context = llm_context.context
-    user = (
-        await hass.auth.async_get_user(context.user_id)
-        if context and context.user_id
-        else None
-    )
-    if user is None or not user.is_admin:
-        raise HomeAssistantError("MCP Config Editor tools require an administrator.")
 
 
 # --- tools --------------------------------------------------------------------
@@ -366,7 +327,7 @@ class SaveConfigTool(Tool):
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
     ) -> ToolResult:
         """Save the configuration."""
-        await _require_admin(hass, llm_context)
+        await require_admin(hass, llm_context)
         args = self.parameters(tool_input.tool_args)
         kind = KINDS[args["kind"]]
         try:
@@ -411,7 +372,7 @@ class DeleteConfigTool(Tool):
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
     ) -> ToolResult:
         """Delete the configuration."""
-        await _require_admin(hass, llm_context)
+        await require_admin(hass, llm_context)
         args = self.parameters(tool_input.tool_args)
         try:
             result = await _delete(hass, KINDS[args["kind"]], args["key"])
@@ -429,4 +390,7 @@ def async_get_tools(
         return None
     if not hass.config_entries.async_loaded_entries(DOMAIN):
         return None
-    return LLMTools(tools=[SaveConfigTool(), DeleteConfigTool()], prompt=PROMPT)
+    return LLMTools(
+        tools=[SaveConfigTool(), DeleteConfigTool(), *(t() for t in DASHBOARD_TOOLS)],
+        prompt=f"{PROMPT} {DASHBOARD_PROMPT}",
+    )
