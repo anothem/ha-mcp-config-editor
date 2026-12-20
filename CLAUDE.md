@@ -46,10 +46,10 @@ Status at handover (20 Dec 2026): all 11 checks pass. MCP schema rendering was v
 - `configuration.yaml` uses the default `!include scripts.yaml / automations.yaml / scenes.yaml`
 
 ## Next steps (owner's wishlist)
-Done in the first commit: renamed from the working name "Claude Builder" (`claude_builder`) to **MCP Config Editor** (`mcp_config_editor`), because it works with any MCP client. Also added the HACS layout (`hacs.json`), MIT licence, public README and CI.
+Done in the first commit: renamed from the working name "Claude Builder" (`claude_builder`) to **MCP Config Editor** (`mcp_config_editor`), because it works with any MCP client. Also added `hacs.json`, which both HACS and Home Assistant's built-in **Marketplace** (it replaced HACS in 2026.11) require, MIT licence, public README and CI.
 
 1. **Watch the first CI run** and fix anything hassfest or HACS flag. HACS checks for brands, topics and description are ignored until the repo goes public.
 2. **Port the e2e script to pytest** once `pytest-homeassistant-custom-component` supports 2026.12+.
-3. **Before going public:** add repo topics and a description, cut a GitHub release (`v0.1.0`) so HACS shows versions, and consider submitting a brand icon to home-assistant/brands.
+3. **Before going public:** add repo topics and a description, cut a GitHub release (`v0.1.0`) so the Marketplace shows versions, and consider submitting a brand icon to home-assistant/brands.
 4. **Possible features:** dashboards (Lovelace storage), helpers (`input_*`), a restore-from-backup tool, a list-backups tool, and a dry-run diff showing what would change.
 5. **First real use once installed on the owner's Green:** "Kitchen Radio 1" and "Kitchen Radio 2" scripts on `media_player.kitchen` (Sonos Play) using the BBC UK HLS streams `http://as-hls-uk-live.akamaized.net/pool_74208725/live/uk/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8` and `.../pool_01505109/live/uk/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8`, plus Jazz FM via a Sonos favourite (direct AAC stream rejected with UPnP 714).

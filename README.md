@@ -30,7 +30,9 @@ The integration provides an LLM tools platform. Home Assistant's built-in `llm` 
 - The default `configuration.yaml` includes: `script: !include scripts.yaml`, `automation: !include automations.yaml`, `scene: !include scenes.yaml`
 
 ## Install
-**HACS (recommended):** HACS → ⋮ → **Custom repositories** → add `https://github.com/anothem/ha-mcp-config-editor` as an **Integration**. Download **MCP Config Editor**, then restart Home Assistant.
+**Marketplace (recommended, Home Assistant 2026.11+):** Settings → **Marketplace** → **Add from link** → `anothem/ha-mcp-config-editor` (type: Integration). Open **MCP Config Editor**, select **Install**, then restart Home Assistant.
+
+**HACS (older Home Assistant versions):** HACS → ⋮ → **Custom repositories** → add `https://github.com/anothem/ha-mcp-config-editor` as an **Integration**. Download it, then restart.
 
 **Manual:** copy `custom_components/mcp_config_editor` into `/config/custom_components/`, then restart Home Assistant.
 
