@@ -2,15 +2,18 @@
   <img src="docs/assets/hero.svg" width="100%" alt="MCP Config Editor: let your AI build Home Assistant scripts, automations and scenes, safely. An AI assistant is asked to make a kitchen radio script; the change is validated, backed up, saved and reloaded.">
 </p>
 
+<!-- ha-marketplace:exclude-start -->
 <p align="center">
   <a href="https://www.home-assistant.io/integrations/marketplace"><img src="https://img.shields.io/badge/Marketplace-add%20from%20link-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from Home Assistant's Marketplace"></a>
   <a href="https://www.home-assistant.io/"><img src="https://img.shields.io/badge/Home%20Assistant-2026.12%2B-18BCF2?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.12 or later"></a>
   <a href="https://github.com/anothem/ha-mcp-config-editor/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/anothem/ha-mcp-config-editor/tests.yml?branch=main&style=for-the-badge&label=tests" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-8B5CF6?style=for-the-badge" alt="MIT licence"></a>
 </p>
+<!-- ha-marketplace:exclude-end -->
 
 <h3 align="center">Your AI can already see your home.<br>Now it can build it, too.</h3>
 
+<!-- ha-marketplace:exclude-start -->
 <p align="center">
   <a href="#-get-started"><b>Get started</b></a> &nbsp;·&nbsp;
   <a href="#-how-it-works"><b>How it works</b></a> &nbsp;·&nbsp;
@@ -20,6 +23,7 @@
 </p>
 
 <br>
+<!-- ha-marketplace:exclude-end -->
 
 Home Assistant's official **[Model Context Protocol Server](https://www.home-assistant.io/integrations/mcp_server/)** lets an AI assistant read your scripts, automations and scenes, and run them. What it can't do is **write** them.
 
@@ -124,7 +128,8 @@ Your assistant keeps using the MCP Server's own tools to **read** configurations
 
 **You'll need** Home Assistant **2026.12 or later**, with the **Model Context Protocol Server** integration set up. In its options, expose the **Home Assistant** tool set (or turn on *Expose all AI tools*) and leave **Read-only** off, because read-only hides any tool that changes something.
 
-### 1 · Install
+<!-- ha-marketplace:exclude-start -->
+### Install
 
 <a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=anothem&repository=ha-mcp-config-editor&category=integration"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Open your Home Assistant instance and show this repository in the Marketplace." height="40"></a>
 
@@ -140,13 +145,15 @@ Copy `custom_components/mcp_config_editor` into `/config/custom_components/` and
 
 </details>
 
-### 2 · Add the integration
+<!-- ha-marketplace:exclude-end -->
+
+### Add the integration
 
 <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_config_editor"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Open your Home Assistant instance and start setting up MCP Config Editor." height="40"></a>
 
 Or go to **Settings → Devices & services → Add integration → MCP Config Editor** and press **Submit**.
 
-### 3 · Reconnect your assistant
+### Reconnect your assistant
 
 Home Assistant doesn't tell connected clients that new tools exist, so reconnect your MCP client (or start a new chat) to load the two new tools. That's it.
 
@@ -237,6 +244,7 @@ No. The tools are only offered in the admin-only "Home Assistant" tool set, neve
 
 Ideas welcome: [open an issue](https://github.com/anothem/ha-mcp-config-editor/issues).
 
+<!-- ha-marketplace:exclude-start -->
 <br>
 
 ## 🧑‍💻 Development
@@ -257,6 +265,7 @@ uv pip install --python .venv -r requirements-test.txt
 CI runs the same tests plus `hassfest` and HACS validation. Design notes live in [CLAUDE.md](CLAUDE.md).
 
 </details>
+<!-- ha-marketplace:exclude-end -->
 
 <br>
 
