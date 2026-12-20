@@ -105,6 +105,14 @@ Your assistant keeps using the MCP Server's own tools to **read** configurations
     <td><b>Automatic rollback.</b> If the reload fails, or the entity ends up missing or <code>unavailable</code>, the backup goes back and Home Assistant reloads it.</td>
   </tr>
   <tr>
+    <td valign="top">🙈</td>
+    <td><b>No file or environment access.</b> <code>config_yaml</code> must be plain YAML. Home Assistant tags such as <code>!include</code>, <code>!env_var</code>, <code>!secret</code> and <code>!input</code> are refused, so the AI can't read files (like <code>.storage/auth</code> or <code>secrets.yaml</code>) or environment variables (like <code>SUPERVISOR_TOKEN</code>) into your configuration.</td>
+  </tr>
+  <tr>
+    <td valign="top">🌐</td>
+    <td><b>No public webhooks.</b> Webhook triggers with <code>local_only: false</code> are refused, in automations and in scripts' <code>wait_for_trigger</code>, so the AI can't create an internet-reachable URL whose id is the only credential.</td>
+  </tr>
+  <tr>
     <td valign="top">🔌</td>
     <td><b>Off switch.</b> The tools exist only while the integration is loaded. Disable or remove it and they disappear.</td>
   </tr>
