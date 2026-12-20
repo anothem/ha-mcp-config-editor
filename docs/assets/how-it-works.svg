@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="500" viewBox="0 0 1280 500" role="img" aria-labelledby="t d">
   <title id="t">How MCP Config Editor fits into Home Assistant</title>
-  <desc id="d">Any MCP client signs in with Home Assistant's own OAuth login to the official MCP Server. The server exposes the admin-only Home Assistant LLM API, which MCP Config Editor adds two tools to. Those tools edit scripts.yaml, automations.yaml and scenes.yaml, keeping backups.</desc>
+  <desc id="d">Any MCP client signs in with Home Assistant's own OAuth login to the official MCP Server. The server exposes the admin-only Home Assistant LLM API, which MCP Config Editor adds write tools to. Those tools edit scripts.yaml, automations.yaml, scenes.yaml and dashboards, keeping backups.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#0A1022"/><stop offset="1" stop-color="#111A36"/>
@@ -92,9 +92,9 @@
         <rect x="-3" y="-3" width="250" height="154" rx="19" fill="url(#brand)" opacity="0.9"/>
         <rect width="244" height="148" rx="16" fill="#101A33"/>
         <text x="20" y="38" font-size="19" font-weight="800" fill="url(#brand)">MCP Config Editor</text>
-        <text x="20" y="62" font-size="14" fill="#8C9BC0">adds two tools</text>
-        <text class="mono" x="20" y="96" font-size="13.5" fill="#E6EDF7"><tspan fill="#22C55E">+ </tspan>save_config</text>
-        <text class="mono" x="20" y="124" font-size="13.5" fill="#E6EDF7"><tspan fill="#22C55E">+ </tspan>delete_config</text>
+        <text x="20" y="62" font-size="14" fill="#8C9BC0">adds write tools</text>
+        <text class="mono" x="20" y="96" font-size="13.5" fill="#E6EDF7"><tspan fill="#22C55E">+ </tspan>save/delete_config</text>
+        <text class="mono" x="20" y="124" font-size="13.5" fill="#E6EDF7"><tspan fill="#22C55E">+ </tspan>dashboard tools</text>
       </g>
 
       <!-- down to files -->
