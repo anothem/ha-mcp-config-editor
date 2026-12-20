@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://hacs.xyz/docs/faq/custom_repositories/"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5?style=for-the-badge&logo=homeassistantcommunitystore&logoColor=white" alt="HACS: Custom repository"></a>
+  <a href="https://www.home-assistant.io/integrations/marketplace"><img src="https://img.shields.io/badge/Marketplace-add%20from%20link-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from Home Assistant's Marketplace"></a>
   <a href="https://www.home-assistant.io/"><img src="https://img.shields.io/badge/Home%20Assistant-2026.12%2B-18BCF2?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.12 or later"></a>
   <a href="https://github.com/anothem/ha-mcp-config-editor/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/anothem/ha-mcp-config-editor/tests.yml?branch=main&style=for-the-badge&label=tests" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-8B5CF6?style=for-the-badge" alt="MIT licence"></a>
@@ -67,7 +67,7 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
 ## 🧭 How it works
 
 <p align="center">
-  <img src="docs/assets/how-it-works.svg" width="100%" alt="Diagram: your AI client connects over HTTPS with Home Assistant OAuth to the official MCP Server at /api/mcp. It exposes the admin-only Home Assistant tool set, to which MCP Config Editor adds save_config and delete_config. Those tools validate, back up, write and reload scripts.yaml, automations.yaml and scenes.yaml, keeping the last 30 backups.">
+  <img src="docs/assets/how-it-works.svg" width="100%" alt="Diagram: your AI client signs in with Home Assistant OAuth to the official MCP Server at /api/mcp. It exposes the admin-only Home Assistant tool set, to which MCP Config Editor adds save_config and delete_config. Those tools validate, back up, write and reload scripts.yaml, automations.yaml and scenes.yaml, keeping the last 30 backups.">
 </p>
 
 MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` integration discovers it and adds two tools to the **"Home Assistant"** tool set, which the MCP Server already exposes to your assistant:
@@ -114,16 +114,18 @@ Your assistant keeps using the MCP Server's own tools to **read** configurations
 
 ## 🚀 Get started
 
-**You'll need** Home Assistant **2026.12 or later**, with the **Model Context Protocol Server** integration set up and exposing the **"Home Assistant"** tool set (or *Expose all AI tools*).
+**You'll need** Home Assistant **2026.12 or later**, with the **Model Context Protocol Server** integration set up. In its options, expose the **Home Assistant** tool set (or turn on *Expose all AI tools*) and leave **Read-only** off, because read-only hides any tool that changes something.
 
 ### 1 · Install
 
-<a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=anothem&repository=ha-mcp-config-editor&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open your Home Assistant instance and open this repository in HACS." height="40"></a>
+<a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=anothem&repository=ha-mcp-config-editor&category=integration"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Open your Home Assistant instance and show this repository in the Marketplace." height="40"></a>
 
-Click the button, or in **HACS → ⋮ → Custom repositories** add `https://github.com/anothem/ha-mcp-config-editor` as an **Integration**. Download **MCP Config Editor** and restart Home Assistant.
+Click the button and confirm adding the repository. Or go to **Settings → Marketplace → Add from link**, paste `https://github.com/anothem/ha-mcp-config-editor` and choose **Integration**. Adding a repository from a link asks you to connect GitHub first.
+
+Then **Install** it and restart Home Assistant.
 
 <details>
-<summary><b>Manual install, without HACS</b></summary>
+<summary><b>Manual install, without the Marketplace</b></summary>
 <br>
 
 Copy `custom_components/mcp_config_editor` into `/config/custom_components/` and restart Home Assistant.
@@ -138,7 +140,7 @@ Or go to **Settings → Devices & services → Add integration → MCP Config Ed
 
 ### 3 · Reconnect your assistant
 
-Reconnect your MCP client, or start a new chat, so it picks up the two new tools. That's it.
+Home Assistant doesn't tell connected clients that new tools exist, so reconnect your MCP client (or start a new chat) to load the two new tools. That's it.
 
 <br>
 
@@ -172,7 +174,7 @@ Any client that connects to Home Assistant's official MCP Server. The tools are 
 <summary><b>Why not just use a standalone Home Assistant MCP server?</b></summary>
 <br>
 
-A separate server means a separate way in. Some expose a webhook URL that, once reachable from the internet, is the only credential. MCP Config Editor adds nothing reachable from outside: it only adds tools to the server Home Assistant already ships, behind the login you already have.
+A separate server is another way into your Home Assistant, with its own address and its own credentials to look after. MCP Config Editor adds nothing reachable from outside: it only adds tools to the MCP Server that comes with Home Assistant, behind the login you already use.
 
 </details>
 
@@ -188,7 +190,7 @@ Yes. The UI editors store scripts, automations and scenes in the same `scripts.y
 <summary><b>How do I restore a backup by hand?</b></summary>
 <br>
 
-Backups are timestamped copies in `/config/mcp_config_editor_backups/`. Copy the one you want over the original file, then reload scripts, automations or scenes from **Developer tools → YAML**.
+Backups are timestamped copies in `/config/mcp_config_editor_backups/`. Copy the one you want over the original file, then go to **Settings → Tools → YAML** and reload **Scripts**, **Automations** or **Scenes**.
 
 </details>
 
@@ -196,13 +198,15 @@ Backups are timestamped copies in `/config/mcp_config_editor_backups/`. Copy the
 <summary><b>Does it work with packages or split configuration?</b></summary>
 <br>
 
-Not yet. It expects the default `configuration.yaml` includes:
+Not yet. It always edits `scripts.yaml`, `automations.yaml` and `scenes.yaml` in your config folder, so they must be included as in the default `configuration.yaml`:
 
 ```yaml
 script: !include scripts.yaml
 automation: !include automations.yaml
 scene: !include scenes.yaml
 ```
+
+If they aren't, a save can't load and is rolled back with an error, so nothing breaks.
 
 </details>
 

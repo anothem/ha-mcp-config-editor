@@ -36,6 +36,13 @@ Tracebacks for `ffmpeg`, `infrared` and `radio_frequency` during boot are unrela
 
 Status at handover (20 Dec 2026): all 11 checks pass. MCP schema rendering was verified with `homeassistant.components.mcp_server.server._format_tool`.
 
+## Facts checked against HA 2026.12.3 (for the README)
+- HACS is built in as **Marketplace** since 2026.11 (`homeassistant/components/marketplace`): Settings → Marketplace → Add from link. It still reads `hacs.json`, and rewrites relative README image paths to raw.githubusercontent.com. My link: `marketplace_repository` (`hacs_repository` is the legacy alias).
+- Developer tools moved: YAML reloads are at **Settings → Tools → YAML**.
+- MCP Server's **Read-only** option hides these tools (they are not read-only). Tool sets are named "Home Assistant" and "Device control".
+- The UI editors write to the same `scripts.yaml` / `automations.yaml` / `scenes.yaml`.
+- Rollback is not covered by `tests/e2e_test.py`; it was checked by hand (config with `script: {}` so the saved script can't load → error, file restored).
+
 ## Target system
 - Home Assistant Green, HA OS 18.2, Core 2026.12.3, Supervisor 2026.12.4
 - MCP Server options: expose all AI tools = on, require admin = on, read-only = off

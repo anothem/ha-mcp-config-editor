@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="500" viewBox="0 0 1280 500" role="img" aria-labelledby="t d">
   <title id="t">How MCP Config Editor fits into Home Assistant</title>
-  <desc id="d">Any MCP client connects over HTTPS with Home Assistant's own OAuth login to the official MCP Server. The server exposes the admin-only Home Assistant LLM API, which MCP Config Editor adds two tools to. Those tools edit scripts.yaml, automations.yaml and scenes.yaml, keeping backups.</desc>
+  <desc id="d">Any MCP client signs in with Home Assistant's own OAuth login to the official MCP Server. The server exposes the admin-only Home Assistant LLM API, which MCP Config Editor adds two tools to. Those tools edit scripts.yaml, automations.yaml and scenes.yaml, keeping backups.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#0A1022"/><stop offset="1" stop-color="#111A36"/>
@@ -50,8 +50,8 @@
       <g transform="translate(24 27)" fill="none" stroke="#7DD8F7" stroke-width="2.4" stroke-linecap="round">
         <rect x="-8" y="-3" width="16" height="13" rx="3"/><path d="M-5 -3 v-4 a5 5 0 0 1 10 0 v4"/>
       </g>
-      <text x="44" y="23" font-size="14" font-weight="700" fill="#7DD8F7">HTTPS + OAuth</text>
-      <text x="44" y="42" font-size="13" fill="#8C9BC0">your normal login</text>
+      <text x="44" y="23" font-size="14" font-weight="700" fill="#7DD8F7">OAuth login</text>
+      <text x="44" y="42" font-size="13" fill="#8C9BC0">your HA account</text>
     </g>
 
     <!-- Home Assistant container -->
