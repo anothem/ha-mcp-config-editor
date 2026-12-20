@@ -1,52 +1,266 @@
-# MCP Config Editor for Home Assistant
+<p align="center">
+  <img src="docs/assets/hero.svg" width="100%" alt="MCP Config Editor: let your AI build Home Assistant scripts, automations and scenes, safely. An AI assistant is asked to make a kitchen radio script; the change is validated, backed up, saved and reloaded.">
+</p>
 
-Lets an AI agent connected through Home Assistant's **official [Model Context Protocol Server](https://www.home-assistant.io/integrations/mcp_server/)** create, update and delete **scripts, automations and scenes**.
+<p align="center">
+  <a href="https://www.home-assistant.io/integrations/marketplace"><img src="https://img.shields.io/badge/Marketplace-add%20from%20link-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Install from Home Assistant's Marketplace"></a>
+  <a href="https://www.home-assistant.io/"><img src="https://img.shields.io/badge/Home%20Assistant-2026.12%2B-18BCF2?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant 2026.12 or later"></a>
+  <a href="https://github.com/anothem/ha-mcp-config-editor/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/anothem/ha-mcp-config-editor/tests.yml?branch=main&style=for-the-badge&label=tests" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-8B5CF6?style=for-the-badge" alt="MIT licence"></a>
+</p>
 
-As of Home Assistant 2026.12, the official MCP Server can read scripts, automations and scenes and run them, but it can't write them. This integration fills that gap without adding a new server, endpoint or credential.
+<h3 align="center">Your AI can already see your home.<br>Now it can build it, too.</h3>
 
-## How it works
-The integration provides an LLM tools platform. Home Assistant's built-in `llm` integration discovers it and adds two tools to the admin-only **"Home Assistant"** tool set that the MCP Server exposes:
+<p align="center">
+  <a href="#-get-started"><b>Get started</b></a> &nbsp;·&nbsp;
+  <a href="#-how-it-works"><b>How it works</b></a> &nbsp;·&nbsp;
+  <a href="#%EF%B8%8F-safe-by-design"><b>Safety</b></a> &nbsp;·&nbsp;
+  <a href="#-things-to-ask"><b>Examples</b></a> &nbsp;·&nbsp;
+  <a href="#-faq"><b>FAQ</b></a>
+</p>
+
+<br>
+
+Home Assistant's official **[Model Context Protocol Server](https://www.home-assistant.io/integrations/mcp_server/)** lets an AI assistant read your scripts, automations and scenes, and run them. What it can't do is **write** them.
+
+**MCP Config Editor** fills that gap. Ask in plain language for *"a scene for movie night"* or *"an automation that turns the porch light on at sunset"*, and your assistant saves it straight into Home Assistant. It's checked with the same validators as the built-in editors, backed up first and rolled back automatically if anything goes wrong.
+
+There's no new server, port, URL or token: it plugs into the MCP Server you already use.
+
+<br>
+
+## ✨ Features
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>🛠️ Create &amp; edit</h3>
+      Scripts, automations and scenes: create new ones or replace existing ones, including those you made in the UI.
+    </td>
+    <td width="33%" valign="top">
+      <h3>🗑️ Delete</h3>
+      Removes the entry from its YAML file and its entity from Home Assistant, after taking a backup.
+    </td>
+    <td width="33%" valign="top">
+      <h3>🧪 Dry run</h3>
+      Ask the AI to check a configuration without saving it. Errors come straight from Home Assistant's validators.
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>🔐 Admins only</h3>
+      Offered only in Home Assistant's admin-only tool set, and every call re-checks that the user is an admin.
+    </td>
+    <td width="33%" valign="top">
+      <h3>🧱 No new attack surface</h3>
+      No extra endpoint, webhook or token. Reached only through the official MCP Server and your normal login.
+    </td>
+    <td width="33%" valign="top">
+      <h3>↩️ Self-healing</h3>
+      If Home Assistant can't load the change, the previous file is restored and reloaded automatically.
+    </td>
+  </tr>
+</table>
+
+<br>
+
+## 🧭 How it works
+
+<p align="center">
+  <img src="docs/assets/how-it-works.svg" width="100%" alt="Diagram: your AI client signs in with Home Assistant OAuth to the official MCP Server at /api/mcp. It exposes the admin-only Home Assistant tool set, to which MCP Config Editor adds save_config and delete_config. Those tools validate, back up, write and reload scripts.yaml, automations.yaml and scenes.yaml, keeping the last 30 backups.">
+</p>
+
+MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` integration discovers it and adds two tools to the **"Home Assistant"** tool set, which the MCP Server already exposes to your assistant:
 
 | Tool | What it does |
-|---|---|
-| `mcp_config_editor__save_config` | Create or replace a script, automation or scene. Optional `dry_run` only validates. |
+|:--|:--|
+| `mcp_config_editor__save_config` | Create or replace a script, automation or scene. Set `dry_run` to validate only. |
 | `mcp_config_editor__delete_config` | Delete a script, automation or scene. |
 
-## Security model
-- **No new attack surface.** There's no extra endpoint, URL or token. The tools are reached only through the official MCP Server and its normal Home Assistant OAuth login.
-- **Admins only.** The tools are offered only in the "Home Assistant" tool set, which Home Assistant itself restricts to administrator accounts. Each tool also re-checks that the caller is an admin. They're never offered to the voice-assistant ("Device control") tool set.
-- **No file or environment access.** `config_yaml` must be plain YAML. Home Assistant tags such as `!include`, `!env_var`, `!secret` and `!input` are refused, so the agent can't read files (like `.storage/auth` or `secrets.yaml`) or environment variables (like `SUPERVISOR_TOKEN`) into your configuration.
-- **No public webhooks.** Webhook triggers with `local_only: false` are refused, in automations and in scripts' `wait_for_trigger`, so the agent can't create an internet-reachable URL whose id is the only credential.
-- **Off switch.** The tools exist only while the integration is loaded. Disable or remove it and they disappear.
+Your assistant keeps using the MCP Server's own tools to **read** configurations and **run** them. These two tools add the missing **write**.
 
-## Safety
-- **Validated first**, with the same validators Home Assistant's UI editors use. Invalid configuration is rejected before anything is written.
-- **Backed up.** Before each write, `scripts.yaml`, `automations.yaml` or `scenes.yaml` is copied to `/config/mcp_config_editor_backups/`. The last 30 copies of each file are kept.
-- **Rolled back on failure.** Files are written atomically and reloaded. If the reload fails, or the entity ends up missing or unavailable, the previous file is restored automatically.
+<br>
 
-## Requirements
-- Home Assistant 2026.12 or later
-- The Model Context Protocol Server integration, set to expose the "Home Assistant" tool set (or "Expose all AI tools")
-- The default `configuration.yaml` includes: `script: !include scripts.yaml`, `automation: !include automations.yaml`, `scene: !include scenes.yaml`
+## 🛡️ Safe by design
 
-## Install
-**Marketplace (recommended, Home Assistant 2026.11+):** Settings → **Marketplace** → **Add from link** → `anothem/ha-mcp-config-editor` (type: Integration). Open **MCP Config Editor**, select **Install**, then restart Home Assistant.
+<p align="center">
+  <img src="docs/assets/safety.svg" width="100%" alt="Every save goes through five steps: validate with the UI editors' validators, back up the file keeping the last 30 copies, write atomically, reload without a restart, and verify the entity exists and isn't unavailable. If anything fails, the backup is restored and reloaded automatically.">
+</p>
 
-**HACS (older Home Assistant versions):** HACS → ⋮ → **Custom repositories** → add `https://github.com/anothem/ha-mcp-config-editor` as an **Integration**. Download it, then restart.
+<table>
+  <tr>
+    <td valign="top">✅</td>
+    <td><b>Validated first.</b> The same validators as Home Assistant's UI editors. Invalid configuration is rejected before anything touches disk.</td>
+  </tr>
+  <tr>
+    <td valign="top">💾</td>
+    <td><b>Always backed up.</b> <code>scripts.yaml</code>, <code>automations.yaml</code> or <code>scenes.yaml</code> is copied to <code>/config/mcp_config_editor_backups/</code> before every write. The last 30 copies of each are kept.</td>
+  </tr>
+  <tr>
+    <td valign="top">⚛️</td>
+    <td><b>Atomic writes.</b> A half-written file is never left behind, and keys are written in the same order as the UI editors, so diffs stay tidy.</td>
+  </tr>
+  <tr>
+    <td valign="top">↩️</td>
+    <td><b>Automatic rollback.</b> If the reload fails, or the entity ends up missing or <code>unavailable</code>, the backup goes back and Home Assistant reloads it.</td>
+  </tr>
+  <tr>
+    <td valign="top">🙈</td>
+    <td><b>No file or environment access.</b> <code>config_yaml</code> must be plain YAML. Home Assistant tags such as <code>!include</code>, <code>!env_var</code>, <code>!secret</code> and <code>!input</code> are refused, so the AI can't read files (like <code>.storage/auth</code> or <code>secrets.yaml</code>) or environment variables (like <code>SUPERVISOR_TOKEN</code>) into your configuration.</td>
+  </tr>
+  <tr>
+    <td valign="top">🌐</td>
+    <td><b>No public webhooks.</b> Webhook triggers with <code>local_only: false</code> are refused, in automations and in scripts' <code>wait_for_trigger</code>, so the AI can't create an internet-reachable URL whose id is the only credential.</td>
+  </tr>
+  <tr>
+    <td valign="top">🔌</td>
+    <td><b>Off switch.</b> The tools exist only while the integration is loaded. Disable or remove it and they disappear.</td>
+  </tr>
+</table>
 
-**Manual:** copy `custom_components/mcp_config_editor` into `/config/custom_components/`, then restart Home Assistant.
+<br>
 
-Then go to **Settings → Devices & services → Add integration → MCP Config Editor** and press **Submit**. Reconnect your AI client (or start a new chat) so it picks up the new tools.
+## 🚀 Get started
 
-## Development
-See [CLAUDE.md](CLAUDE.md) for design notes. Tests run against a real Home Assistant core:
+**You'll need** Home Assistant **2026.12 or later**, with the **Model Context Protocol Server** integration set up. In its options, expose the **Home Assistant** tool set (or turn on *Expose all AI tools*) and leave **Read-only** off, because read-only hides any tool that changes something.
 
+### 1 · Install
+
+<a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=anothem&repository=ha-mcp-config-editor&category=integration"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Open your Home Assistant instance and show this repository in the Marketplace." height="40"></a>
+
+Click the button and confirm adding the repository. Or go to **Settings → Marketplace → Add from link**, paste `https://github.com/anothem/ha-mcp-config-editor` and choose **Integration**. Adding a repository from a link asks you to connect GitHub first.
+
+Then **Install** it and restart Home Assistant.
+
+<details>
+<summary><b>Manual install, without the Marketplace</b></summary>
+<br>
+
+Copy `custom_components/mcp_config_editor` into `/config/custom_components/` and restart Home Assistant.
+
+</details>
+
+### 2 · Add the integration
+
+<a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp_config_editor"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Open your Home Assistant instance and start setting up MCP Config Editor." height="40"></a>
+
+Or go to **Settings → Devices & services → Add integration → MCP Config Editor** and press **Submit**.
+
+### 3 · Reconnect your assistant
+
+Home Assistant doesn't tell connected clients that new tools exist, so reconnect your MCP client (or start a new chat) to load the two new tools. That's it.
+
+<br>
+
+## 💬 Things to ask
+
+> 🎵 *"Make a script called Kitchen Radio that plays BBC Radio 2 on the kitchen speaker."*
+
+> 🌅 *"Add an automation that turns the porch light on at sunset and off at 11 pm."*
+
+> 🎬 *"Create a Movie Night scene: lounge lights at 20 %, warm white, and the TV on."*
+
+> 🔧 *"My hallway motion automation fires twice. Read it, fix it and save it."*
+
+> 🧪 *"Dry-run this automation and tell me what's wrong with it."*
+
+> 🧹 *"Delete the old Christmas lights automations."*
+
+<br>
+
+## ❓ FAQ
+
+<details>
+<summary><b>Which AI assistants does it work with?</b></summary>
+<br>
+
+Any client that connects to Home Assistant's official MCP Server. The tools are ordinary MCP tools, so nothing is specific to one AI vendor.
+
+</details>
+
+<details>
+<summary><b>Why not just use a standalone Home Assistant MCP server?</b></summary>
+<br>
+
+A separate server is another way into your Home Assistant, with its own address and its own credentials to look after. MCP Config Editor adds nothing reachable from outside: it only adds tools to the MCP Server that comes with Home Assistant, behind the login you already use.
+
+</details>
+
+<details>
+<summary><b>Can it edit automations I built in the UI?</b></summary>
+<br>
+
+Yes. The UI editors store scripts, automations and scenes in the same `scripts.yaml`, `automations.yaml` and `scenes.yaml` files, so your assistant can read one with the MCP Server's tools, change it and save it back.
+
+</details>
+
+<details>
+<summary><b>How do I restore a backup by hand?</b></summary>
+<br>
+
+Backups are timestamped copies in `/config/mcp_config_editor_backups/`. Copy the one you want over the original file, then go to **Settings → Tools → YAML** and reload **Scripts**, **Automations** or **Scenes**.
+
+</details>
+
+<details>
+<summary><b>Does it work with packages or split configuration?</b></summary>
+<br>
+
+Not yet. It always edits `scripts.yaml`, `automations.yaml` and `scenes.yaml` in your config folder, so they must be included as in the default `configuration.yaml`:
+
+```yaml
+script: !include scripts.yaml
+automation: !include automations.yaml
+scene: !include scenes.yaml
 ```
+
+If they aren't, a save can't load and is rolled back with an error, so nothing breaks.
+
+</details>
+
+<details>
+<summary><b>Can non-admin users use it?</b></summary>
+<br>
+
+No. The tools are only offered in the admin-only "Home Assistant" tool set, never in the voice assistant's "Device control" set, and each call checks again that the user is an admin.
+
+</details>
+
+<br>
+
+## 🗺️ Roadmap
+
+- [ ] Dashboards
+- [ ] Helpers (`input_boolean`, `input_number`, …)
+- [ ] List and restore backups from chat
+- [ ] Dry-run diff: see exactly what would change before saving
+
+Ideas welcome: [open an issue](https://github.com/anothem/ha-mcp-config-editor/issues).
+
+<br>
+
+## 🧑‍💻 Development
+
+<details>
+<summary><b>Run the end-to-end tests</b></summary>
+<br>
+
+The tests boot a **real** Home Assistant core from a temporary config directory. You need Python 3.14:
+
+```bash
 uv python install 3.14
 uv venv --python 3.14 .venv
 uv pip install --python .venv -r requirements-test.txt
 .venv/bin/python -W ignore tests/e2e_test.py   # ends with "ALL TESTS PASSED"
 ```
 
-## Licence
-MIT
+CI runs the same tests plus `hassfest` and HACS validation. Design notes live in [CLAUDE.md](CLAUDE.md).
+
+</details>
+
+<br>
+
+---
+
+<p align="center"><sub>MIT licensed · Made for the Home Assistant community</sub></p>
+<p align="center"><sub>An independent project, not affiliated with or endorsed by Home Assistant or the Open Home Foundation.</sub></p>

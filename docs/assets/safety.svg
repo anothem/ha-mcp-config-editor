@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="t d">
+  <title id="t">Every save follows five steps</title>
+  <desc id="d">Validate with Home Assistant's own validators, back up the YAML file, write it atomically, reload, then verify the entity loaded. If the reload fails or the entity is missing or unavailable, the backup is restored and reloaded.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A1022"/><stop offset="1" stop-color="#111A36"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0" r="0.8">
+      <stop offset="0" stop-color="#18BCF2" stop-opacity="0.18"/><stop offset="1" stop-color="#18BCF2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38C8F5"/><stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="rail" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#38C8F5"/><stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; }
+      .back { stroke-dasharray: 7 9; animation: back 1.4s linear infinite; }
+      @keyframes back { to { stroke-dashoffset: 16; } }
+    </style>
+    <clipPath id="c"><rect width="1280" height="400" rx="28"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#c)">
+    <rect width="1280" height="400" fill="url(#bg)"/>
+    <rect width="1280" height="400" fill="url(#glow)"/>
+  </g>
+  <rect x="0.5" y="0.5" width="1279" height="399" rx="28" fill="none" stroke="#FFFFFF" stroke-opacity="0.08"/>
+
+  <!-- rail -->
+  <line x1="150" y1="120" x2="1130" y2="120" stroke="url(#rail)" stroke-width="4" stroke-opacity="0.55"/>
+
+  <g class="sans" text-anchor="middle">
+    <!-- 1 Validate -->
+    <g>
+      <circle cx="150" cy="120" r="46" fill="#101A33" stroke="url(#brand)" stroke-width="3"/>
+      <g transform="translate(150 120)" fill="none" stroke="#7DD8F7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M0 -18 L15 -12 V0 C15 9 8 15 0 18 C-8 15 -15 9 -15 0 V-12 Z"/><path d="M-6 0 l4 4 l8 -9"/>
+      </g>
+    </g>
+    <text x="150" y="200" font-size="21" font-weight="700" fill="#FFFFFF">Validate</text>
+    <text x="150" y="226" font-size="15" fill="#8C9BC0">same validators as</text>
+    <text x="150" y="246" font-size="15" fill="#8C9BC0">the UI editors</text>
+
+    <!-- 2 Back up -->
+    <g>
+      <circle cx="395" cy="120" r="46" fill="#101A33" stroke="url(#brand)" stroke-width="3"/>
+      <g transform="translate(395 120)" fill="none" stroke="#7DD8F7" stroke-width="3" stroke-linejoin="round">
+        <rect x="-10" y="-16" width="22" height="26" rx="4"/><path d="M-14 -10 v22 a4 4 0 0 0 4 4 h16"/>
+      </g>
+    </g>
+    <text x="395" y="200" font-size="21" font-weight="700" fill="#FFFFFF">Back up</text>
+    <text x="395" y="226" font-size="15" fill="#8C9BC0">timestamped copy,</text>
+    <text x="395" y="246" font-size="15" fill="#8C9BC0">last 30 kept</text>
+
+    <!-- 3 Write -->
+    <g>
+      <circle cx="640" cy="120" r="46" fill="#101A33" stroke="url(#brand)" stroke-width="3"/>
+      <g transform="translate(640 120)" fill="none" stroke="#7DD8F7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M-12 14 l3 -10 l16 -16 l7 7 l-16 16 z"/><path d="M3 -8 l7 7"/>
+      </g>
+    </g>
+    <text x="640" y="200" font-size="21" font-weight="700" fill="#FFFFFF">Write</text>
+    <text x="640" y="226" font-size="15" fill="#8C9BC0">atomically, keys in</text>
+    <text x="640" y="246" font-size="15" fill="#8C9BC0">editor order</text>
+
+    <!-- 4 Reload -->
+    <g>
+      <circle cx="885" cy="120" r="46" fill="#101A33" stroke="url(#brand)" stroke-width="3"/>
+      <g transform="translate(885 120)" fill="none" stroke="#7DD8F7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 -4 A15 15 0 1 0 11 10"/><path d="M15 -15 v11 h-11"/>
+      </g>
+    </g>
+    <text x="885" y="200" font-size="21" font-weight="700" fill="#FFFFFF">Reload</text>
+    <text x="885" y="226" font-size="15" fill="#8C9BC0">no restart</text>
+    <text x="885" y="246" font-size="15" fill="#8C9BC0">needed</text>
+
+    <!-- 5 Verify -->
+    <g>
+      <circle cx="1130" cy="120" r="46" fill="#22C55E" fill-opacity="0.14" stroke="#22C55E" stroke-width="3"/>
+      <g transform="translate(1130 120)" fill="none" stroke="#86EFAC" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M-12 1 l8 8 l16 -18"/>
+      </g>
+    </g>
+    <text x="1130" y="200" font-size="21" font-weight="700" fill="#FFFFFF">Verify</text>
+    <text x="1130" y="226" font-size="15" fill="#8C9BC0">entity exists and</text>
+    <text x="1130" y="246" font-size="15" fill="#8C9BC0">isn’t unavailable</text>
+  </g>
+
+  <!-- rollback loop -->
+  <path class="back" d="M1130 268 V300 Q1130 324 1106 324 H419 Q395 324 395 300 V268" fill="none" stroke="#F59E0B" stroke-width="3" stroke-linecap="round"/>
+  <path d="M387 276 L395 262 L403 276 z" fill="#F59E0B"/>
+  <g class="sans">
+    <rect x="455" y="304" width="610" height="40" rx="20" fill="#0E1529" stroke="#F59E0B" stroke-opacity="0.5"/>
+    <text x="760" y="330" text-anchor="middle" font-size="16" fill="#FCD34D"><tspan font-weight="700">↺ Something wrong?</tspan> The backup is restored and reloaded automatically.</text>
+  </g>
+</svg>

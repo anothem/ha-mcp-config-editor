@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="500" viewBox="0 0 1280 500" role="img" aria-labelledby="t d">
+  <title id="t">How MCP Config Editor fits into Home Assistant</title>
+  <desc id="d">Any MCP client signs in with Home Assistant's own OAuth login to the official MCP Server. The server exposes the admin-only Home Assistant LLM API, which MCP Config Editor adds two tools to. Those tools edit scripts.yaml, automations.yaml and scenes.yaml, keeping backups.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A1022"/><stop offset="1" stop-color="#111A36"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.85" cy="0.2" r="0.7">
+      <stop offset="0" stop-color="#8B5CF6" stop-opacity="0.22"/><stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38C8F5"/><stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#7DD8F7"/>
+    </marker>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+      .flow { stroke-dasharray: 6 8; animation: flow 1.2s linear infinite; }
+      @keyframes flow { to { stroke-dashoffset: -14; } }
+    </style>
+    <clipPath id="c"><rect width="1280" height="500" rx="28"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#c)">
+    <rect width="1280" height="500" fill="url(#bg)"/>
+    <rect width="1280" height="500" fill="url(#glow)"/>
+  </g>
+  <rect x="0.5" y="0.5" width="1279" height="499" rx="28" fill="none" stroke="#FFFFFF" stroke-opacity="0.08"/>
+
+  <g class="sans">
+    <!-- AI client -->
+    <g transform="translate(48 150)">
+      <rect width="220" height="150" rx="18" fill="#141D36" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <g transform="translate(110 46)" fill="none" stroke="#A78BFA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="-26" y="-20" width="52" height="36" rx="10"/>
+        <path d="M-12 16 l-6 10 l14 -10"/>
+        <circle cx="-10" cy="-2" r="2.5" fill="#A78BFA"/><circle cx="0" cy="-2" r="2.5" fill="#A78BFA"/><circle cx="10" cy="-2" r="2.5" fill="#A78BFA"/>
+      </g>
+      <text x="110" y="106" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">Your AI client</text>
+      <text x="110" y="130" text-anchor="middle" font-size="15" fill="#8C9BC0">any MCP client</text>
+    </g>
+
+    <!-- link -->
+    <line class="flow" x1="272" y1="225" x2="344" y2="225" stroke="#7DD8F7" stroke-width="3"/>
+    <path d="M340 217 L352 225 L340 233 z" fill="#7DD8F7"/>
+    <g transform="translate(73 318)">
+      <rect width="170" height="54" rx="12" fill="#38C8F5" fill-opacity="0.08" stroke="#38C8F5" stroke-opacity="0.3"/>
+      <g transform="translate(24 27)" fill="none" stroke="#7DD8F7" stroke-width="2.4" stroke-linecap="round">
+        <rect x="-8" y="-3" width="16" height="13" rx="3"/><path d="M-5 -3 v-4 a5 5 0 0 1 10 0 v4"/>
+      </g>
+      <text x="44" y="23" font-size="14" font-weight="700" fill="#7DD8F7">OAuth login</text>
+      <text x="44" y="42" font-size="13" fill="#8C9BC0">your HA account</text>
+    </g>
+
+    <!-- Home Assistant container -->
+    <g transform="translate(360 40)">
+      <rect width="880" height="420" rx="22" fill="#FFFFFF" fill-opacity="0.025" stroke="#38C8F5" stroke-opacity="0.35" stroke-dasharray="2 0"/>
+      <g transform="translate(28 30)" fill="none" stroke="#7DD8F7" stroke-width="2.6" stroke-linejoin="round">
+        <path d="M10 0 L20 9 V20 H0 V9 Z"/>
+      </g>
+      <text x="60" y="49" font-size="17" font-weight="700" letter-spacing="1.4" fill="#7DD8F7">YOUR HOME ASSISTANT</text>
+
+      <!-- MCP Server -->
+      <g transform="translate(28 82)">
+        <rect width="250" height="128" rx="16" fill="#141D36" stroke="#FFFFFF" stroke-opacity="0.12"/>
+        <text x="22" y="40" font-size="19" font-weight="700" fill="#FFFFFF">MCP Server</text>
+        <text x="22" y="66" font-size="15" fill="#8C9BC0">official integration</text>
+        <rect x="22" y="84" width="96" height="26" rx="7" fill="#FFFFFF" fill-opacity="0.06"/>
+        <text class="mono" x="32" y="102" font-size="13.5" fill="#C3E88D">/api/mcp</text>
+      </g>
+      <line class="flow" x1="282" y1="146" x2="306" y2="146" stroke="#7DD8F7" stroke-width="3"/>
+      <path d="M304 138 L316 146 L304 154 z" fill="#7DD8F7"/>
+
+      <!-- LLM API -->
+      <g transform="translate(318 82)">
+        <rect width="250" height="128" rx="16" fill="#141D36" stroke="#FFFFFF" stroke-opacity="0.12"/>
+        <text x="22" y="40" font-size="19" font-weight="700" fill="#FFFFFF">“Home Assistant”</text>
+        <text x="22" y="66" font-size="15" fill="#8C9BC0">LLM tool set</text>
+        <g transform="translate(22 84)">
+          <rect width="118" height="26" rx="7" fill="#F59E0B" fill-opacity="0.14" stroke="#F59E0B" stroke-opacity="0.4"/>
+          <g transform="translate(15 13)" fill="none" stroke="#FCD34D" stroke-width="1.8" stroke-linejoin="round"><path d="M0 -7 L6 -4.5 V0.5 C6 4 3 6.5 0 7.5 C-3 6.5 -6 4 -6 0.5 V-4.5 Z"/></g>
+          <text x="28" y="18" font-size="13" font-weight="700" fill="#FCD34D">admins only</text>
+        </g>
+      </g>
+      <line class="flow" x1="572" y1="146" x2="596" y2="146" stroke="#7DD8F7" stroke-width="3"/>
+      <path d="M594 138 L606 146 L594 154 z" fill="#7DD8F7"/>
+
+      <!-- MCP Config Editor (highlight) -->
+      <g transform="translate(608 72)">
+        <rect x="-3" y="-3" width="250" height="154" rx="19" fill="url(#brand)" opacity="0.9"/>
+        <rect width="244" height="148" rx="16" fill="#101A33"/>
+        <text x="20" y="38" font-size="19" font-weight="800" fill="url(#brand)">MCP Config Editor</text>
+        <text x="20" y="62" font-size="14" fill="#8C9BC0">adds two tools</text>
+        <text class="mono" x="20" y="96" font-size="13.5" fill="#E6EDF7"><tspan fill="#22C55E">+ </tspan>save_config</text>
+        <text class="mono" x="20" y="124" font-size="13.5" fill="#E6EDF7"><tspan fill="#22C55E">+ </tspan>delete_config</text>
+      </g>
+
+      <!-- down to files -->
+      <line class="flow" x1="730" y1="224" x2="730" y2="270" stroke="#7DD8F7" stroke-width="3"/>
+      <path d="M722 266 L730 278 L738 266 z" fill="#7DD8F7"/>
+      <text x="714" y="254" text-anchor="end" font-size="13.5" fill="#8C9BC0">validate · back up · write · reload</text>
+
+      <!-- files -->
+      <g transform="translate(28 284)">
+        <rect width="824" height="108" rx="16" fill="#0A1022" stroke="#FFFFFF" stroke-opacity="0.10"/>
+        <text x="22" y="34" font-size="13" font-weight="700" letter-spacing="1.4" fill="#8C9BC0">/config</text>
+        <g class="mono" font-size="15" fill="#E6EDF7">
+          <g transform="translate(22 52)">
+            <rect width="166" height="38" rx="9" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.10"/>
+            <path d="M14 10 h10 l5 5 v14 h-15 z" fill="none" stroke="#82AAFF" stroke-width="1.8" stroke-linejoin="round"/>
+            <text x="38" y="24.5">scripts.yaml</text>
+          </g>
+          <g transform="translate(200 52)">
+            <rect width="206" height="38" rx="9" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.10"/>
+            <path d="M14 10 h10 l5 5 v14 h-15 z" fill="none" stroke="#82AAFF" stroke-width="1.8" stroke-linejoin="round"/>
+            <text x="38" y="24.5">automations.yaml</text>
+          </g>
+          <g transform="translate(418 52)">
+            <rect width="156" height="38" rx="9" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.10"/>
+            <path d="M14 10 h10 l5 5 v14 h-15 z" fill="none" stroke="#82AAFF" stroke-width="1.8" stroke-linejoin="round"/>
+            <text x="38" y="24.5">scenes.yaml</text>
+          </g>
+          <g transform="translate(586 52)">
+            <rect width="216" height="38" rx="9" fill="#22C55E" fill-opacity="0.08" stroke="#22C55E" stroke-opacity="0.35"/>
+            <path d="M12 13 h7 l3 3 h11 v13 h-21 z" fill="none" stroke="#86EFAC" stroke-width="1.8" stroke-linejoin="round"/>
+            <text x="42" y="24.5" fill="#86EFAC">backups/ ×30</text>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
