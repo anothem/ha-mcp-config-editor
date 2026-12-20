@@ -1,0 +1,51 @@
+# CLAUDE.md: MCP Config Editor (Home Assistant custom integration)
+
+## What this is
+A Home Assistant custom integration (working name was "Claude Builder") that lets an AI agent connected through Home Assistant's **official MCP Server** integration create, update and delete **scripts, automations and scenes**. The official MCP Server in HA 2026.12 can read these and run them, but has no tools to write them.
+
+It works by providing an `llm.py` **LLM tools platform**. The built-in `llm` integration discovers it and merges its tools into the admin-only `homeassistant` LLM API (`LLM_API_HOME_ASSISTANT`), which the MCP Server exposes at `/api/mcp` behind HA's normal OAuth login.
+
+## Design decisions (and why)
+- **Not a separate MCP server.** The unofficial `ha-mcp` app was rejected because, via Nabu Casa, its webhook URL is the only credential. This integration adds no endpoint, URL or token.
+- **Tools offered only for `api_id == "homeassistant"`.** That API has `requires_admin=True` in core. Each tool also re-checks `user.is_admin` as defence in depth. Never offered to the `assist` API.
+- **Gated on a loaded config entry** (`hass.config_entries.async_loaded_entries(DOMAIN)`), so disabling or removing the integration removes the tools.
+- **Mirrors core's config editor** (`homeassistant/components/config/{view,script,automation,scene}.py`): validate with the same validators (`script.config.async_validate_config_item`, `automation.config.async_validate_config_item`, scene `PLATFORM_SCHEMA`), then `load_yaml`, modify, `dump`, `write_utf8_file_atomic`, then reload. Key ordering matches the editors.
+- **Extra safety over core:** back up the file to `/config/mcp_config_editor_backups/` before every write (keeps 30 per file). After reload, if the reload failed or the entity is missing or `unavailable`, restore the backup and reload again.
+- **Config is passed as a YAML string** (`config_yaml`) rather than a nested object, for a simple, robust JSON schema.
+- **Tool names are prefixed `mcp_config_editor__`.** Core warns about unprefixed tools from 2027.3. Each tool sets `integration = DOMAIN`, as required by 2027.10. Tools return `ToolResult`; returning a plain dict is deprecated.
+- HA 2026.12 uses **`probatio`** (a voluptuous fork) for schemas. `probatio.Required(..., description=...)` is supported.
+
+## Layout
+- `custom_components/mcp_config_editor/`
+  - `__init__.py`: trivial setup/unload
+  - `config_flow.py`: single confirm step (`single_config_entry: true`)
+  - `llm.py`: all the logic and both tools (`mcp_config_editor__save_config`, `mcp_config_editor__delete_config`)
+  - `const.py`, `manifest.json`, `translations/en.json`
+- `tests/e2e_test.py`: boots a **real** HA core from a temp config dir and exercises everything
+
+## Running the tests
+Needs Python 3.14 and the exact HA version (pinned in `requirements-test.txt`):
+```
+uv python install 3.14
+uv venv --python 3.14 .venv
+uv pip install --python .venv -r requirements-test.txt
+.venv/bin/python -W ignore tests/e2e_test.py   # ends with "ALL TESTS PASSED"
+```
+CI (`.github/workflows/`) runs the same test plus `hassfest` and HACS validation.
+Tracebacks for `ffmpeg`, `infrared` and `radio_frequency` during boot are unrelated optional components and can be ignored. `pytest-homeassistant-custom-component` had no release for 2026.12 at the time of writing (installing it downgrades HA), hence the bootstrap-based script.
+
+Status at handover (20 Dec 2026): all 11 checks pass. MCP schema rendering was verified with `homeassistant.components.mcp_server.server._format_tool`.
+
+## Target system
+- Home Assistant Green, HA OS 18.2, Core 2026.12.3, Supervisor 2026.12.4
+- MCP Server options: expose all AI tools = on, require admin = on, read-only = off
+- `configuration.yaml` uses the default `!include scripts.yaml / automations.yaml / scenes.yaml`
+
+## Next steps (owner's wishlist)
+Done in the first commit: renamed from the working name "Claude Builder" (`claude_builder`) to **MCP Config Editor** (`mcp_config_editor`), because it works with any MCP client. Also added the HACS layout (`hacs.json`), MIT licence, public README and CI.
+
+1. **Watch the first CI run** and fix anything hassfest or HACS flag. HACS checks for brands, topics and description are ignored until the repo goes public.
+2. **Port the e2e script to pytest** once `pytest-homeassistant-custom-component` supports 2026.12+.
+3. **Before going public:** add repo topics and a description, cut a GitHub release (`v0.1.0`) so HACS shows versions, and consider submitting a brand icon to home-assistant/brands.
+4. **Possible features:** dashboards (Lovelace storage), helpers (`input_*`), a restore-from-backup tool, a list-backups tool, and a dry-run diff showing what would change.
+5. **First real use once installed on the owner's Green:** "Kitchen Radio 1" and "Kitchen Radio 2" scripts on `media_player.kitchen` (Sonos Play) using the BBC UK HLS streams `http://as-hls-uk-live.akamaized.net/pool_74208725/live/uk/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8` and `.../pool_01505109/live/uk/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8`, plus Jazz FM via a Sonos favourite (direct AAC stream rejected with UPnP 714).

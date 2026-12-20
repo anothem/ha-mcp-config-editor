@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "MCP Config Editor",
+        "description": "Adds tools to the admin-only \"Home Assistant\" AI tool set so that an AI agent connected through the Model Context Protocol Server can create, update and delete scripts, automations and scenes. Every change is validated first and the previous file is backed up to /config/mcp_config_editor_backups."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "MCP Config Editor is already set up."
+    }
+  }
+}

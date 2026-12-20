@@ -1,0 +1,22 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Set up Python 3.14 and Home Assistant
+        run: |
+          uv python install 3.14
+          uv venv --python 3.14 .venv
+          uv pip install --python .venv -r requirements-test.txt
+      - name: End-to-end test against a real Home Assistant core
+        run: |
+          .venv/bin/python -W ignore tests/e2e_test.py | tee e2e.log
+          grep -q "ALL TESTS PASSED" e2e.log

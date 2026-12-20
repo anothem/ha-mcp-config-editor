@@ -1,0 +1,16 @@
+# Run the end-to-end test against this exact Home Assistant version (Python 3.14).
+homeassistant==2026.12.3
+# Needed for Home Assistant to boot its default components in the test
+PyTurboJPEG
+gazetteer-matcher==1.1.0
+hassil==3.13.1
+home-assistant-intents==2026.12.1
+home-assistant-frontend==20261125.7
+hass-nabucasa==2.9.1
+openai==3.26.0
+pymicro-vad==1.0.1
+pyspeex-noise==1.0.2
+# MCP Server integration, used to check how the tools are presented
+mcp==2.3.0
+aiohttp_sse==2.2.0
+anyio==4.16.0
