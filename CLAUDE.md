@@ -45,6 +45,7 @@ Status at handover (20 Dec 2026): all e2e steps (1–12, plus 11b and 11c) and `
 - Developer tools moved: YAML reloads are at **Settings → Tools → YAML**.
 - MCP Server's **Read-only** option hides these tools (they are not read-only). Tool sets are named "Home Assistant" and "Device control".
 - The UI editors write to the same `scripts.yaml` / `automations.yaml` / `scenes.yaml`.
+- **Marketplace page** (checked by rendering it in HA 2026.12.3's real frontend): the subtitle is the GitHub repo description; README parts wrapped in `<!-- ha-marketplace:exclude-start -->` / `<!-- ha-marketplace:exclude-end -->` are hidden there (used for badges, anchor links, the install step and Development); `align="center"` is ignored. The icon comes from `custom_components/mcp_config_editor/brand/icon.png` (+ `icon@2x.png`) once installed; before install only a home-assistant/brands entry would show one. Without a GitHub release it shows a commit hash instead of a version.
 - Rollback is covered by step 6 of `tests/e2e_test.py` (configuration.yaml switched to `script: {}` so the saved script can't load → error, file restored).
 
 ## Target system
