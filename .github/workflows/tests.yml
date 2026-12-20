@@ -16,6 +16,8 @@ jobs:
           uv python install 3.14
           uv venv --python 3.14 .venv
           uv pip install --python .venv -r requirements-test.txt
+      - name: Unit tests for the safety checks
+        run: .venv/bin/python tests/test_safety.py
       - name: End-to-end test against a real Home Assistant core
         run: |
           .venv/bin/python -W ignore tests/e2e_test.py | tee e2e.log

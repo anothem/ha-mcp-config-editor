@@ -157,6 +157,39 @@ mode: single
     r = await call("mcp_config_editor__save_config", {"kind": "script", "key": "x", "config_yaml": "alias: [unclosed"})
     assert r.error
 
+    print("10b. !include and !env_var refused, nothing leaked into files")
+    secret_path = os.path.join(cfg, "secret_test.yaml")
+    with open(secret_path, "w") as f:
+        f.write("token: TOP_SECRET_FROM_FILE\n")
+    os.environ["MCE_E2E_SECRET"] = "TOP_SECRET_FROM_ENV"
+    before = open(os.path.join(cfg, "scripts.yaml")).read()
+    for tag in (f"!include {secret_path}", "!include secret_test.yaml", "!env_var MCE_E2E_SECRET"):
+        for dry_run in (True, False):
+            r = await call("mcp_config_editor__save_config", {
+                "kind": "script", "key": "leak", "dry_run": dry_run,
+                "config_yaml": f"alias: Leak\nvariables:\n  x: {tag}\nsequence: []\n",
+            })
+            assert r.error and "not allowed" in r.data["error"], r.data
+            assert "TOP_SECRET" not in str(r.data)
+    assert open(os.path.join(cfg, "scripts.yaml")).read() == before
+    assert hass.states.get("script.leak") is None
+
+    print("10c. webhook triggers open to the internet refused")
+    before = open(os.path.join(cfg, "automations.yaml")).read()
+    public_hook = (
+        "alias: Public hook\ntriggers:\n  - trigger: webhook\n    webhook_id: abc\n"
+        "    local_only: false\nactions: []\n"
+    )
+    for dry_run in (True, False):
+        r = await call("mcp_config_editor__save_config", {"kind": "automation", "key": "hook", "config_yaml": public_hook, "dry_run": dry_run})
+        assert r.error and "local_only" in r.data["error"], r.data
+    r = await call("mcp_config_editor__save_config", {
+        "kind": "script", "key": "hook_wait",
+        "config_yaml": "alias: Wait\nsequence:\n  - wait_for_trigger:\n      - trigger: webhook\n        webhook_id: abc\n        local_only: false\n",
+    })
+    assert r.error and "local_only" in r.data["error"], r.data
+    assert open(os.path.join(cfg, "automations.yaml")).read() == before
+
     print("files:")
     for name in ("scripts.yaml", "automations.yaml", "scenes.yaml"):
         print(f"--- {name}\n{open(os.path.join(cfg, name)).read()}")
