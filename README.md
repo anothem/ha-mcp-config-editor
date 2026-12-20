@@ -235,14 +235,9 @@ No. The tools are only offered in the admin-only "Home Assistant" tool set, neve
 
 <br>
 
-## 🗺️ Roadmap
+## 💡 Ideas and feedback
 
-- [ ] Dashboards
-- [ ] Helpers (`input_boolean`, `input_number`, …)
-- [ ] List and restore backups from chat
-- [ ] Dry-run diff: see exactly what would change before saving
-
-Ideas welcome: [open an issue](https://github.com/anothem/ha-mcp-config-editor/issues).
+Planned features and ideas are tracked as [GitHub issues](https://github.com/anothem/ha-mcp-config-editor/issues?q=is%3Aissue+is%3Aopen+label%3Aenhancement). Suggestions welcome: [open an issue](https://github.com/anothem/ha-mcp-config-editor/issues/new).
 
 <!-- ha-marketplace:exclude-start -->
 <br>

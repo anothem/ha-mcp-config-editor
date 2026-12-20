@@ -59,5 +59,5 @@ Done in the first commit: renamed from the working name "Claude Builder" (`claud
 1. **Watch the first CI run** and fix anything hassfest or HACS flag. HACS checks for brands, topics and description are ignored until the repo goes public.
 2. **Port the e2e script to pytest** once `pytest-homeassistant-custom-component` supports 2026.12+.
 3. **Before going public:** add repo topics and a description, cut a GitHub release (`v0.1.0`) so the Marketplace shows versions, and consider submitting a brand icon to home-assistant/brands.
-4. **Possible features:** dashboards (Lovelace storage), helpers (`input_*`), a restore-from-backup tool, a list-backups tool, and a dry-run diff showing what would change.
+4. **Possible features** are tracked as GitHub issues, not in the README: dashboards (#4), helpers (#5), list/restore backups (#6), dry-run diff (#7).
 5. **First real use once installed on the owner's Green:** "Kitchen Radio 1" and "Kitchen Radio 2" scripts on `media_player.kitchen` (Sonos Play) using the BBC UK HLS streams `http://as-hls-uk-live.akamaized.net/pool_74208725/live/uk/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8` and `.../pool_01505109/live/uk/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8`, plus Jazz FM via a Sonos favourite (direct AAC stream rejected with UPnP 714).
