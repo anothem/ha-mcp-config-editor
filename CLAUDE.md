@@ -54,16 +54,14 @@ Status (20 Dec 2026): all e2e steps (1–20, plus 11b and 11c; 13–20 are dashb
 - **Marketplace page** (checked by rendering it in HA 2026.12.3's real frontend): the subtitle is the GitHub repo description; README parts wrapped in `<!-- ha-marketplace:exclude-start -->` / `<!-- ha-marketplace:exclude-end -->` are hidden there (used for badges, anchor links, the install step and Development); `align="center"` is ignored. The icon comes from `custom_components/mcp_config_editor/brand/icon.png` (+ `icon@2x.png`) once installed; before install only a home-assistant/brands entry would show one. Without a GitHub release it shows a commit hash instead of a version.
 - Rollback is covered by step 6 of `tests/e2e_test.py` (configuration.yaml switched to `script: {}` so the saved script can't load → error, file restored).
 
-## Target system
-- Home Assistant Green, HA OS 18.2, Core 2026.12.3, Supervisor 2026.12.4
-- MCP Server options: expose all AI tools = on, require admin = on, read-only = off
-- `configuration.yaml` uses the default `!include scripts.yaml / automations.yaml / scenes.yaml`
+## Supported setup
+- Home Assistant 2026.12 or later (`hacs.json`), with the official MCP Server integration exposing the "Home Assistant" tool set and Read-only off.
+- `configuration.yaml` using the default `!include scripts.yaml / automations.yaml / scenes.yaml`.
 
-## Next steps (owner's wishlist)
+## Next steps (wishlist)
 Done in the first commit: renamed from the working name "Claude Builder" (`claude_builder`) to **MCP Config Editor** (`mcp_config_editor`), because it works with any MCP client. Also added `hacs.json`, which both HACS and Home Assistant's built-in **Marketplace** (it replaced HACS in 2026.11) require, MIT licence, public README and CI.
 
 1. **Watch the first CI run** and fix anything hassfest or HACS flag. HACS checks for brands, topics and description are ignored until the repo goes public.
 2. **Port the e2e script to pytest** once `pytest-homeassistant-custom-component` supports 2026.12+.
 3. **Before going public:** add repo topics and a description, cut GitHub releases so the Marketplace shows versions (`v0.1.1` done 20 Dec 2026, the first release, with the dashboard tools; `v0.2.0` when the owner says it's ready). To release: bump `version` in `manifest.json` via a PR, merge, then create the release on `main` with tag `vX.Y.Z`, and consider submitting a brand icon to home-assistant/brands.
 4. **Possible features:** ~~dashboards~~ (done, issue #4), updating a dashboard's title/icon/sidebar settings, helpers (`input_*`), a restore-from-backup tool, a list-backups tool, and a dry-run diff showing what would change.
-5. **First real use once installed on the owner's Green:** "Kitchen Radio 1" and "Kitchen Radio 2" scripts on `media_player.kitchen` (Sonos Play) using the BBC UK HLS streams `http://as-hls-uk-live.akamaized.net/pool_74208725/live/uk/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8` and `.../pool_01505109/live/uk/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8`, plus Jazz FM via a Sonos favourite (direct AAC stream rejected with UPnP 714).
