@@ -5,6 +5,9 @@ A Home Assistant custom integration (working name was "Claude Builder") that let
 
 It works by providing an `llm.py` **LLM tools platform**. The built-in `llm` integration discovers it and merges its tools into the admin-only `homeassistant` LLM API (`LLM_API_HOME_ASSISTANT`), which the MCP Server exposes at `/api/mcp` behind HA's normal OAuth login.
 
+## Scope of this project
+This project is **only the integration's code**. Don't use the Home Assistant MCP tools (or anything else) to read or change the owner's own Home Assistant from here, not even to check an install or update. The owner keeps their own setup in a separate project. Test against the throwaway HA core that `tests/e2e_test.py` boots.
+
 ## Design decisions (and why)
 - **Not a separate MCP server.** The unofficial `ha-mcp` app was rejected because, via Nabu Casa, its webhook URL is the only credential. This integration adds no endpoint, URL or token.
 - **Tools offered only for `api_id == "homeassistant"`.** That API has `requires_admin=True` in core. Each tool also re-checks `user.is_admin` as defence in depth. Never offered to the `assist` API.
