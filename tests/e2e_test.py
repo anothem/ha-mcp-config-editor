@@ -26,7 +26,13 @@ async def main() -> None:
             "automation: !include automations.yaml\n"
             "scene: !include scenes.yaml\n"
             "input_boolean:\n  test_switch:\n    name: Test switch\n"
+            "lovelace:\n  dashboards:\n    yaml-dash:\n      mode: yaml\n"
+            "      filename: yaml_dash.yaml\n      title: YAML dash\n"
         )
+    with open(os.path.join(cfg, "secrets.yaml"), "w") as f:
+        f.write("dash_secret: TOP_SECRET_FROM_SECRETS\n")
+    with open(os.path.join(cfg, "yaml_dash.yaml"), "w") as f:
+        f.write("views:\n  - title: !secret dash_secret\n    cards: []\n")
     from homeassistant import bootstrap, runner
 
     hass = await bootstrap.async_setup_hass(
@@ -35,7 +41,7 @@ async def main() -> None:
     assert hass is not None
     await hass.async_start()
     await hass.async_block_till_done()
-    for domain in ("llm", "input_boolean", "script", "automation", "scene"):
+    for domain in ("llm", "input_boolean", "script", "automation", "scene", "lovelace"):
         assert domain in hass.config.components, domain
 
     # Set up our integration through a config flow, as the user would
@@ -62,7 +68,15 @@ async def main() -> None:
     api = await llm.async_get_api(hass, "homeassistant", ctx(admin))
     names = [t.name for t in api.tools if t.name.startswith("mcp_config_editor")]
     print("tools:", names)
-    assert names == ["mcp_config_editor__save_config", "mcp_config_editor__delete_config"]
+    assert names == [
+        "mcp_config_editor__save_config",
+        "mcp_config_editor__delete_config",
+        "mcp_config_editor__list_dashboards",
+        "mcp_config_editor__get_dashboard_config",
+        "mcp_config_editor__create_dashboard",
+        "mcp_config_editor__save_dashboard_config",
+        "mcp_config_editor__delete_dashboard",
+    ], names
 
     # Non-admin cannot get the API at all
     try:
@@ -207,6 +221,8 @@ mode: single
     assert r.error and "local_only" in r.data["error"], r.data
     assert open(os.path.join(cfg, "automations.yaml")).read() == before
 
+    await dashboard_tests(hass, cfg, call)
+
     print("files:")
     for name in ("scripts.yaml", "automations.yaml", "scenes.yaml"):
         print(f"--- {name}\n{open(os.path.join(cfg, name)).read()}")
@@ -221,6 +237,158 @@ mode: single
 
     await hass.async_stop()
     print("ALL TESTS PASSED")
+
+
+KITCHEN_DASHBOARD = """
+title: Kitchen
+views:
+  - title: Radio
+    path: radio
+    cards:
+      - type: grid
+        columns: 3
+        square: false
+        cards:
+          - type: button
+            name: Radio 1
+            icon: mdi:radio
+            entity: script.kitchen_radio_1
+            tap_action:
+              action: perform-action
+              perform_action: script.kitchen_radio_1
+          - type: button
+            name: Radio 2
+            icon: mdi:radio
+            entity: script.kitchen_radio_2
+            tap_action:
+              action: perform-action
+              perform_action: script.kitchen_radio_2
+          - type: button
+            name: "Off"
+            icon: mdi:stop
+            entity: script.kitchen_radio_off
+            tap_action:
+              action: perform-action
+              perform_action: script.kitchen_radio_off
+      - type: media-control
+        entity: media_player.kitchen
+"""
+
+
+async def dashboard_tests(hass, cfg, call) -> None:
+    import yaml
+
+    from homeassistant.components.lovelace.const import LOVELACE_DATA
+
+    dashboards = hass.data[LOVELACE_DATA].dashboards
+    updates = []
+    hass.bus.async_listen("lovelace_updated", lambda event: updates.append(event.data))
+
+    def listed(r):
+        return {d["url_path"]: d for d in r.data["dashboards"]}
+
+    print("13. list dashboards")
+    r = await call("mcp_config_editor__list_dashboards", {})
+    assert not r.error, r.data
+    found = listed(r)
+    assert found["yaml-dash"]["mode"] == "yaml" and not found["yaml-dash"]["editable"], found
+    assert found[None]["mode"] == "auto-gen" and not found[None]["editable"], found
+
+    print("14. YAML-mode dashboards refused, secrets not returned")
+    r = await call("mcp_config_editor__get_dashboard_config", {"url_path": "yaml-dash"})
+    assert r.error and "YAML mode" in r.data["error"] and "TOP_SECRET" not in str(r.data), r.data
+    r = await call("mcp_config_editor__save_dashboard_config", {"url_path": "yaml-dash", "config_yaml": "views: []\n"})
+    assert r.error and "YAML mode" in r.data["error"], r.data
+    r = await call("mcp_config_editor__delete_dashboard", {"url_path": "yaml-dash"})
+    assert r.error and "YAML mode" in r.data["error"], r.data
+    r = await call("mcp_config_editor__get_dashboard_config", {})
+    assert not r.error and r.data["config_yaml"] is None and r.data["editable"] is False, r.data
+
+    print("15. create dashboard")
+    for bad in ("kitchen", "Kitchen-Tablet", "kitchen tablet", "../x-y"):
+        r = await call("mcp_config_editor__create_dashboard", {"url_path": bad, "title": "Kitchen"})
+        assert r.error and "url_path" in r.data["error"], r.data
+    r = await call("mcp_config_editor__create_dashboard", {"url_path": "kitchen-tablet", "title": "Kitchen", "icon": "mdi:radio"})
+    assert not r.error and r.data["created"], r.data
+    assert "kitchen-tablet" in dashboards
+    r = await call("mcp_config_editor__create_dashboard", {"url_path": "kitchen-tablet", "title": "Again"})
+    assert r.error and "already exists" in r.data["error"], r.data
+    r = await call("mcp_config_editor__create_dashboard", {"url_path": "yaml-dash", "title": "Clash"})
+    assert r.error, r.data
+    r = await call("mcp_config_editor__create_dashboard", {"url_path": "bad-icon", "title": "x", "icon": "radio"})
+    assert r.error and "bad-icon" not in dashboards, r.data
+    found = listed(await call("mcp_config_editor__list_dashboards", {}))
+    assert found["kitchen-tablet"]["editable"] and found["kitchen-tablet"]["icon"] == "mdi:radio", found
+    r = await call("mcp_config_editor__get_dashboard_config", {"url_path": "kitchen-tablet"})
+    assert not r.error and r.data["config_yaml"] is None and r.data["mode"] == "auto-gen", r.data
+
+    print("16. dry run, unsafe and invalid configurations")
+    r = await call("mcp_config_editor__save_dashboard_config", {"url_path": "kitchen-tablet", "config_yaml": KITCHEN_DASHBOARD, "dry_run": True})
+    assert not r.error and r.data == {"valid": True, "saved": False, "changed": True}, r.data
+    assert (await call("mcp_config_editor__get_dashboard_config", {"url_path": "kitchen-tablet"})).data["config_yaml"] is None
+    for text in ("views:\n  - title: !secret dash_secret\n", "views: !include yaml_dash.yaml\n", "title: !env_var HOME\nviews: []\n"):
+        r = await call("mcp_config_editor__save_dashboard_config", {"url_path": "kitchen-tablet", "config_yaml": text})
+        assert r.error and "not allowed" in r.data["error"] and "TOP_SECRET" not in str(r.data), r.data
+    for text in ("title: no views\n", "views: 3\n", "- a\n", "views: [unclosed"):
+        r = await call("mcp_config_editor__save_dashboard_config", {"url_path": "kitchen-tablet", "config_yaml": text})
+        assert r.error, r.data
+    r = await call("mcp_config_editor__save_dashboard_config", {"url_path": "no-such", "config_yaml": "views: []\n"})
+    assert r.error and "No dashboard" in r.data["error"], r.data
+    r = await call("mcp_config_editor__save_dashboard_config", {"url_path": "lovelace", "config_yaml": "views: []\n"})
+    assert r.error and "No dashboard" in r.data["error"], r.data
+    assert not updates, updates
+
+    print("17. save dashboard (Kitchen radio buttons)")
+    r = await call("mcp_config_editor__save_dashboard_config", {"url_path": "kitchen-tablet", "config_yaml": KITCHEN_DASHBOARD})
+    assert not r.error and r.data["saved"] and r.data["views"] == 1 and r.data["backup"] is None, r.data
+    await hass.async_block_till_done()
+    assert updates == [{"url_path": "kitchen-tablet"}], updates
+    r = await call("mcp_config_editor__get_dashboard_config", {"url_path": "kitchen-tablet"})
+    assert yaml.safe_load(r.data["config_yaml"]) == yaml.safe_load(KITCHEN_DASHBOARD), r.data
+    assert await dashboards["kitchen-tablet"].async_load(False) == yaml.safe_load(KITCHEN_DASHBOARD)
+    r = await call("mcp_config_editor__save_dashboard_config", {"url_path": "kitchen-tablet", "config_yaml": KITCHEN_DASHBOARD, "dry_run": True})
+    assert r.data["changed"] is False, r.data
+
+    print("18. update dashboard backs up the previous configuration")
+    second = KITCHEN_DASHBOARD.replace("title: Radio", "title: Radios")
+    r = await call("mcp_config_editor__save_dashboard_config", {"url_path": "kitchen-tablet", "config_yaml": second})
+    assert not r.error and r.data["backup"], r.data
+    with open(os.path.join(cfg, r.data["backup"])) as f:
+        assert yaml.safe_load(f) == yaml.safe_load(KITCHEN_DASHBOARD)
+
+    print("19. failed save is rolled back")
+    store = dashboards["kitchen-tablet"]._store
+    real_save = store.async_save
+    calls = []
+
+    async def failing_once(data):
+        calls.append(data)
+        if len(calls) == 1:
+            raise OSError("disk full")
+        await real_save(data)
+
+    store.async_save = failing_once
+    r = await call("mcp_config_editor__save_dashboard_config", {"url_path": "kitchen-tablet", "config_yaml": "views: []\n"})
+    store.async_save = real_save
+    assert r.error and "disk full" in r.data["error"] and "restored" in r.data["error"], r.data
+    assert await dashboards["kitchen-tablet"].async_load(False) == yaml.safe_load(second)
+    r = await call("mcp_config_editor__get_dashboard_config", {"url_path": "kitchen-tablet"})
+    assert yaml.safe_load(r.data["config_yaml"]) == yaml.safe_load(second), r.data
+
+    print("20. delete dashboard")
+    r = await call("mcp_config_editor__delete_dashboard", {"url_path": "lovelace"})
+    assert r.error and "Overview" in r.data["error"], r.data
+    r = await call("mcp_config_editor__delete_dashboard", {"url_path": "kitchen-tablet"})
+    assert not r.error and r.data["deleted"], r.data
+    with open(os.path.join(cfg, r.data["backup"])) as f:
+        saved = yaml.safe_load(f)
+    assert saved["dashboard"]["title"] == "Kitchen" and saved["config"] == yaml.safe_load(second), saved
+    assert "kitchen-tablet" not in dashboards
+    found = listed(await call("mcp_config_editor__list_dashboards", {}))
+    assert "kitchen-tablet" not in found, found
+    r = await call("mcp_config_editor__delete_dashboard", {"url_path": "kitchen-tablet"})
+    assert r.error, r.data
+    print("   dashboards: ok")
 
 
 asyncio.run(main())

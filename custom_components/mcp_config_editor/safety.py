@@ -77,3 +77,31 @@ def check_no_public_webhooks(config: Any) -> None:
             "internet. Remove local_only (it defaults to true) or set it to "
             f"true. Found at: {', '.join(found)}"
         )
+
+
+def check_dashboard_config(config: Any) -> None:
+    """Raise unless the value looks like a dashboard configuration.
+
+    This is a light check of the shape: the frontend validates the cards
+    themselves. A dashboard has a list of views, or a strategy that
+    generates them.
+    """
+    if not isinstance(config, dict):
+        raise UnsafeConfigError("config_yaml must be a YAML mapping.")
+    views = config.get("views")
+    strategy = config.get("strategy")
+    if views is None and strategy is None:
+        raise UnsafeConfigError(
+            "A dashboard configuration needs views (a list of views) or a "
+            "strategy."
+        )
+    if views is not None:
+        if not isinstance(views, list):
+            raise UnsafeConfigError("views must be a list of views.")
+        for index, view in enumerate(views):
+            if not isinstance(view, dict):
+                raise UnsafeConfigError(f"views/{index} must be a mapping.")
+    if strategy is not None and not (
+        isinstance(strategy, dict) and isinstance(strategy.get("type"), str)
+    ):
+        raise UnsafeConfigError("strategy must be a mapping with a type.")

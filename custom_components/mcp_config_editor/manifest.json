@@ -3,6 +3,7 @@
   "name": "MCP Config Editor",
   "after_dependencies": [
     "automation",
+    "lovelace",
     "script",
     "scene"
   ],

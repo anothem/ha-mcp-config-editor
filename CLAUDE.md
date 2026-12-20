@@ -15,6 +15,7 @@ It works by providing an `llm.py` **LLM tools platform**. The built-in `llm` int
 - **Webhook triggers with `local_only: false` are refused**, checked before and after validation (after covers blueprint substitution). Otherwise the agent could recreate the URL-as-credential problem this integration exists to avoid.
 - **Config is passed as a YAML string** (`config_yaml`) rather than a nested object, for a simple, robust JSON schema.
 - **Tool names are prefixed `mcp_config_editor__`.** Core warns about unprefixed tools from 2027.3. Each tool sets `integration = DOMAIN`, as required by 2027.10. Tools return `ToolResult`; returning a plain dict is deprecated.
+- **Dashboards (issue #4) go through HA's own lovelace objects**, not files: `hass.data[LOVELACE_DATA].dashboards[url_path]` (`LovelaceStorage.async_save`, which fires `lovelace_updated`) and the `DashboardsCollection` (create/delete, which registers/removes the sidebar panel). HA keeps no reference to the collection except in its websocket commands, so `dashboards._collection` unwraps the `lovelace/dashboards/create` handler to reach `storage_collection`; it raises a clear error if that ever changes. Only storage-mode dashboards are edited. YAML-mode ones are refused, and their config is **not returned** by get, because HA loads those files with `!secret` resolved. The Overview (`url_path: lovelace`, present only once it's in storage mode) can be saved but never deleted; the auto-generated default (`None`) is read-only. Saves are normalised through JSON, backed up as YAML (`dashboard_<url_path>-<stamp>.yaml`, reusable as `config_yaml`; deletes back up `{dashboard: settings, config}`), verified by reading back, and rolled back by re-saving the old config if anything fails. Backup pruning matches the exact `<base>-<stamp>.yaml` pattern so `dashboard_kitchen` never prunes `dashboard_kitchen-radio`.
 - HA 2026.12 uses **`probatio`** (a voluptuous fork) for schemas. `probatio.Required(..., description=...)` is supported.
 
 ## Layout
@@ -22,7 +23,9 @@ It works by providing an `llm.py` **LLM tools platform**. The built-in `llm` int
   - `__init__.py`: trivial setup/unload
   - `config_flow.py`: single confirm step (`single_config_entry: true`)
   - `safety.py`: YAML parsing and webhook check (PyYAML only, testable without HA)
-  - `llm.py`: all the logic and both tools (`mcp_config_editor__save_config`, `mcp_config_editor__delete_config`)
+  - `common.py`: write lock, backups and admin check, shared by both tool modules
+  - `llm.py`: the platform entry point (`async_get_tools`), plus the script/automation/scene logic and tools (`mcp_config_editor__save_config`, `mcp_config_editor__delete_config`)
+  - `dashboards.py`: dashboard logic and tools (`mcp_config_editor__list_dashboards`, `__get_dashboard_config`, `__create_dashboard`, `__save_dashboard_config`, `__delete_dashboard`)
   - `const.py`, `manifest.json`, `translations/en.json`
 - `tests/test_safety.py`: unit tests for `safety.py`, needs only PyYAML
 - `tests/e2e_test.py`: boots a **real** HA core from a temp config dir and exercises everything
@@ -38,7 +41,7 @@ uv pip install --python .venv -r requirements-test.txt
 CI (`.github/workflows/`) runs the same test plus `hassfest` and HACS validation.
 Tracebacks for `ffmpeg`, `infrared` and `radio_frequency` during boot are unrelated optional components and can be ignored. `pytest-homeassistant-custom-component` had no release for 2026.12 at the time of writing (installing it downgrades HA), hence the bootstrap-based script.
 
-Status at handover (20 Dec 2026): all e2e steps (1–12, plus 11b and 11c) and `tests/test_safety.py` pass. MCP schema rendering was verified with `homeassistant.components.mcp_server.server._format_tool`.
+Status (20 Dec 2026): all e2e steps (1–20, plus 11b and 11c; 13–20 are dashboards) and `tests/test_safety.py` pass. MCP schema rendering was verified with `homeassistant.components.mcp_server.server._format_tool`.
 
 ## Facts checked against HA 2026.12.3 (for the README)
 - HACS is built in as **Marketplace** since 2026.11 (`homeassistant/components/marketplace`): Settings → Marketplace → Add from link. It still reads `hacs.json`, and rewrites relative README image paths to raw.githubusercontent.com. My link: `marketplace_repository` (`hacs_repository` is the legacy alias).
@@ -59,5 +62,5 @@ Done in the first commit: renamed from the working name "Claude Builder" (`claud
 1. **Watch the first CI run** and fix anything hassfest or HACS flag. HACS checks for brands, topics and description are ignored until the repo goes public.
 2. **Port the e2e script to pytest** once `pytest-homeassistant-custom-component` supports 2026.12+.
 3. **Before going public:** add repo topics and a description, cut a GitHub release (`v0.1.0`) so the Marketplace shows versions, and consider submitting a brand icon to home-assistant/brands.
-4. **Possible features** are tracked as GitHub issues, not in the README: dashboards (#4), helpers (#5), list/restore backups (#6), dry-run diff (#7).
+4. **Possible features** are tracked as GitHub issues (label `enhancement`), not in the README: dashboard title/icon/sidebar settings (#10), helpers (#5), list/restore backups (#6), dry-run diff for scripts/automations/scenes (#7). Dashboards (#4) are done.
 5. **First real use once installed on the owner's Green:** "Kitchen Radio 1" and "Kitchen Radio 2" scripts on `media_player.kitchen` (Sonos Play) using the BBC UK HLS streams `http://as-hls-uk-live.akamaized.net/pool_74208725/live/uk/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8` and `.../pool_01505109/live/uk/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8`, plus Jazz FM via a Sonos favourite (direct AAC stream rejected with UPnP 714).

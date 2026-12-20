@@ -25,9 +25,9 @@
 <br>
 <!-- ha-marketplace:exclude-end -->
 
-Home Assistant's official **[Model Context Protocol Server](https://www.home-assistant.io/integrations/mcp_server/)** lets an AI assistant read your scripts, automations and scenes, and run them. What it can't do is **write** them.
+Home Assistant's official **[Model Context Protocol Server](https://www.home-assistant.io/integrations/mcp_server/)** lets an AI assistant read your scripts, automations and scenes, and run them. What it can't do is **write** them, or touch your dashboards at all.
 
-**MCP Config Editor** fills that gap. Ask in plain language for *"a scene for movie night"* or *"an automation that turns the porch light on at sunset"*, and your assistant saves it straight into Home Assistant. It's checked with the same validators as the built-in editors, backed up first and rolled back automatically if anything goes wrong.
+**MCP Config Editor** fills that gap. Ask in plain language for *"a scene for movie night"*, *"an automation that turns the porch light on at sunset"* or *"a dashboard for the kitchen tablet"*, and your assistant saves it straight into Home Assistant. It's checked with the same validators as the built-in editors, backed up first and rolled back automatically if anything goes wrong.
 
 There's no new server, port, URL or token: it plugs into the MCP Server you already use.
 
@@ -39,11 +39,11 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
   <tr>
     <td width="33%" valign="top">
       <h3>🛠️ Create &amp; edit</h3>
-      Scripts, automations and scenes: create new ones or replace existing ones, including those you made in the UI.
+      Scripts, automations, scenes and dashboards: create new ones or replace existing ones, including those you made in the UI.
     </td>
     <td width="33%" valign="top">
       <h3>🗑️ Delete</h3>
-      Removes the entry from its YAML file and its entity from Home Assistant, after taking a backup.
+      Removes a script, automation or scene from its YAML file and its entity from Home Assistant, or deletes a dashboard, after taking a backup.
     </td>
     <td width="33%" valign="top">
       <h3>🧪 Dry run</h3>
@@ -61,7 +61,7 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
     </td>
     <td width="33%" valign="top">
       <h3>↩️ Self-healing</h3>
-      If Home Assistant can't load the change, the previous file is restored and reloaded automatically.
+      If Home Assistant can't load the change, the previous version is restored and reloaded automatically.
     </td>
   </tr>
 </table>
@@ -71,17 +71,24 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
 ## 🧭 How it works
 
 <p align="center">
-  <img src="docs/assets/how-it-works.svg" width="100%" alt="Diagram: your AI client signs in with Home Assistant OAuth to the official MCP Server at /api/mcp. It exposes the admin-only Home Assistant tool set, to which MCP Config Editor adds save_config and delete_config. Those tools validate, back up, write and reload scripts.yaml, automations.yaml and scenes.yaml, keeping the last 30 backups.">
+  <img src="docs/assets/how-it-works.svg" width="100%" alt="Diagram: your AI client signs in with Home Assistant OAuth to the official MCP Server at /api/mcp. It exposes the admin-only Home Assistant tool set, to which MCP Config Editor adds save_config, delete_config and dashboard tools. Those tools validate, back up, write and reload scripts.yaml, automations.yaml and scenes.yaml, and save dashboards, keeping the last 30 backups.">
 </p>
 
-MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` integration discovers it and adds two tools to the **"Home Assistant"** tool set, which the MCP Server already exposes to your assistant:
+MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` integration discovers it and adds these tools to the **"Home Assistant"** tool set, which the MCP Server already exposes to your assistant:
 
 | Tool | What it does |
 |:--|:--|
 | `mcp_config_editor__save_config` | Create or replace a script, automation or scene. Set `dry_run` to validate only. |
 | `mcp_config_editor__delete_config` | Delete a script, automation or scene. |
+| `mcp_config_editor__list_dashboards` | List dashboards: url, title, icon, mode, and whether they can be edited. |
+| `mcp_config_editor__get_dashboard_config` | Read a dashboard's configuration as YAML, as in its raw configuration editor. |
+| `mcp_config_editor__create_dashboard` | Add a new dashboard, like **Settings → Dashboards → Add dashboard**. |
+| `mcp_config_editor__save_dashboard_config` | Replace a dashboard's configuration. Set `dry_run` to validate only. |
+| `mcp_config_editor__delete_dashboard` | Delete a dashboard. |
 
-Your assistant keeps using the MCP Server's own tools to **read** configurations and **run** them. These two tools add the missing **write**.
+Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, and dashboards, which the MCP Server doesn't cover at all.
+
+Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards defined in YAML files are refused, because they're managed in files. The default Overview can be edited once you've taken control of it (its url is then `lovelace`), but it is never deleted.
 
 <br>
 
@@ -98,7 +105,7 @@ Your assistant keeps using the MCP Server's own tools to **read** configurations
   </tr>
   <tr>
     <td valign="top">💾</td>
-    <td><b>Always backed up.</b> <code>scripts.yaml</code>, <code>automations.yaml</code> or <code>scenes.yaml</code> is copied to <code>/config/mcp_config_editor_backups/</code> before every write. The last 30 copies of each are kept.</td>
+    <td><b>Always backed up.</b> <code>scripts.yaml</code>, <code>automations.yaml</code> or <code>scenes.yaml</code>, or the dashboard's current configuration, is copied to <code>/config/mcp_config_editor_backups/</code> before every write. The last 30 copies of each are kept.</td>
   </tr>
   <tr>
     <td valign="top">⚛️</td>
@@ -106,11 +113,11 @@ Your assistant keeps using the MCP Server's own tools to **read** configurations
   </tr>
   <tr>
     <td valign="top">↩️</td>
-    <td><b>Automatic rollback.</b> If the reload fails, or the entity ends up missing or <code>unavailable</code>, the backup goes back and Home Assistant reloads it.</td>
+    <td><b>Automatic rollback.</b> If the reload fails, or the entity ends up missing or <code>unavailable</code>, the backup goes back and Home Assistant reloads it. A dashboard save that fails is undone the same way.</td>
   </tr>
   <tr>
     <td valign="top">🙈</td>
-    <td><b>No file or environment access.</b> <code>config_yaml</code> must be plain YAML. Home Assistant tags such as <code>!include</code>, <code>!env_var</code>, <code>!secret</code> and <code>!input</code> are refused, so the AI can't read files (like <code>.storage/auth</code> or <code>secrets.yaml</code>) or environment variables (like <code>SUPERVISOR_TOKEN</code>) into your configuration.</td>
+    <td><b>No file or environment access.</b> <code>config_yaml</code> must be plain YAML, for dashboards too. Home Assistant tags such as <code>!include</code>, <code>!env_var</code>, <code>!secret</code> and <code>!input</code> are refused, so the AI can't read files (like <code>.storage/auth</code> or <code>secrets.yaml</code>) or environment variables (like <code>SUPERVISOR_TOKEN</code>) into your configuration.</td>
   </tr>
   <tr>
     <td valign="top">🌐</td>
@@ -155,7 +162,7 @@ Or go to **Settings → Devices & services → Add integration → MCP Config Ed
 
 ### Reconnect your assistant
 
-Home Assistant doesn't tell connected clients that new tools exist, so reconnect your MCP client (or start a new chat) to load the two new tools. That's it.
+Home Assistant doesn't tell connected clients that new tools exist, so reconnect your MCP client (or start a new chat) to load the new tools. That's it.
 
 <br>
 
@@ -168,6 +175,8 @@ Home Assistant doesn't tell connected clients that new tools exist, so reconnect
 > 🎬 *"Create a Movie Night scene: lounge lights at 20 %, warm white, and the TV on."*
 
 > 🔧 *"My hallway motion automation fires twice. Read it, fix it and save it."*
+
+> 📱 *"Make a Kitchen dashboard for the tablet with buttons for Radio 1, Radio 2 and Off, and the kitchen speaker's media controls."*
 
 > 🧪 *"Dry-run this automation and tell me what's wrong with it."*
 

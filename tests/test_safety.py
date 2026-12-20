@@ -75,6 +75,25 @@ def test_webhooks() -> None:
     assert safety.find_public_webhooks(public[3]) == ["/sequence/0/wait_for_trigger/0"]
 
 
+def test_dashboard_config() -> None:
+    for config in (
+        {"views": []},
+        {"title": "Kitchen", "views": [{"title": "Radio", "cards": []}]},
+        {"strategy": {"type": "original-states"}},
+    ):
+        safety.check_dashboard_config(config)
+    for config, expected in (
+        (None, "mapping"),
+        (["views"], "mapping"),
+        ({"title": "x"}, "views"),
+        ({"views": {"a": 1}}, "list"),
+        ({"views": ["x"]}, "views/0"),
+        ({"strategy": "map"}, "strategy"),
+        ({"strategy": {"options": {}}}, "strategy"),
+    ):
+        assert expected in _raises(safety.check_dashboard_config, config), config
+
+
 if __name__ == "__main__":
     for name, func in list(globals().items()):
         if name.startswith("test_"):
