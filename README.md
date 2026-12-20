@@ -15,6 +15,8 @@ The integration provides an LLM tools platform. Home Assistant's built-in `llm` 
 ## Security model
 - **No new attack surface.** There's no extra endpoint, URL or token. The tools are reached only through the official MCP Server and its normal Home Assistant OAuth login.
 - **Admins only.** The tools are offered only in the "Home Assistant" tool set, which Home Assistant itself restricts to administrator accounts. Each tool also re-checks that the caller is an admin. They're never offered to the voice-assistant ("Device control") tool set.
+- **No file or environment access.** `config_yaml` must be plain YAML. Home Assistant tags such as `!include`, `!env_var`, `!secret` and `!input` are refused, so the agent can't read files (like `.storage/auth` or `secrets.yaml`) or environment variables (like `SUPERVISOR_TOKEN`) into your configuration.
+- **No public webhooks.** Webhook triggers with `local_only: false` are refused, in automations and in scripts' `wait_for_trigger`, so the agent can't create an internet-reachable URL whose id is the only credential.
 - **Off switch.** The tools exist only while the integration is loaded. Disable or remove it and they disappear.
 
 ## Safety

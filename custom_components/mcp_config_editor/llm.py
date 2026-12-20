@@ -41,9 +41,10 @@ from homeassistant.helpers.llm import (
     ToolResult,
 )
 from homeassistant.util.file import write_utf8_file_atomic
-from homeassistant.util.yaml import dump, load_yaml, parse_yaml
+from homeassistant.util.yaml import dump, load_yaml
 
 from .const import BACKUP_DIR, DOMAIN, KEEP_BACKUPS_PER_FILE
+from .safety import UnsafeConfigError, check_no_public_webhooks, parse_config_yaml
 
 _LOCK_KEY = f"{DOMAIN}_lock"
 
@@ -150,27 +151,30 @@ def _restore(backup: str, path: str) -> None:
 # --- core logic ---------------------------------------------------------------
 
 
-async def _validate(hass: HomeAssistant, kind: _Kind, key: str, config: dict) -> None:
-    """Validate like the built-in editors do. Raises on invalid config."""
+async def _validate(hass: HomeAssistant, kind: _Kind, key: str, config: dict) -> Any:
+    """Validate like the built-in editors do. Raises on invalid config.
+
+    Returns the validated config (for blueprints, with the inputs substituted).
+    """
     if kind.domain == "script":
         from homeassistant.components.script.config import (  # noqa: PLC0415
             async_validate_config_item,
         )
 
         cv.slug(key)
-        await async_validate_config_item(hass, key, config)
+        return await async_validate_config_item(hass, key, config)
     elif kind.domain == "automation":
         from homeassistant.components.automation.config import (  # noqa: PLC0415
             async_validate_config_item,
         )
 
-        await async_validate_config_item(hass, key, config)
+        return await async_validate_config_item(hass, key, config)
     else:
         from homeassistant.components.scene import (  # noqa: PLC0415
             PLATFORM_SCHEMA as SCENE_PLATFORM_SCHEMA,
         )
 
-        SCENE_PLATFORM_SCHEMA(config)
+        return SCENE_PLATFORM_SCHEMA(config)
 
 
 def _ordered(kind: _Kind, key: str, config: dict) -> dict:
@@ -233,7 +237,10 @@ async def _load(hass: HomeAssistant, kind: _Kind, path: str) -> Any:
 async def _save(
     hass: HomeAssistant, kind: _Kind, key: str, config: dict, dry_run: bool
 ) -> dict[str, Any]:
-    await _validate(hass, kind, key, config)
+    check_no_public_webhooks(config)
+    validated = await _validate(hass, kind, key, config)
+    # Check again after validation, which substitutes blueprint inputs.
+    check_no_public_webhooks(validated)
     if dry_run:
         return {"valid": True, "saved": False}
 
@@ -330,7 +337,9 @@ class SaveConfigTool(Tool):
         "scene__get_config). config_yaml is the complete configuration in YAML, "
         "without the id: for a script alias, sequence and so on; for an "
         "automation alias, triggers, conditions, actions and mode; for a scene "
-        "name and entities."
+        "name and entities. config_yaml must be plain YAML: tags such as "
+        "!include, !env_var, !secret and !input are refused. Webhook triggers "
+        "must stay local only (local_only: false is refused)."
     )
     annotations = ToolAnnotations(
         read_only=False, destructive=True, idempotent=True, open_world=False
@@ -361,16 +370,16 @@ class SaveConfigTool(Tool):
         args = self.parameters(tool_input.tool_args)
         kind = KINDS[args["kind"]]
         try:
-            config = parse_yaml(args["config_yaml"])
-        except HomeAssistantError as err:
-            return ToolResult(data={"error": f"Invalid YAML: {err}"}, error=True)
+            config = parse_config_yaml(args["config_yaml"])
+        except UnsafeConfigError as err:
+            return ToolResult(data={"error": str(err)}, error=True)
         if not isinstance(config, dict):
             return ToolResult(
                 data={"error": "config_yaml must be a YAML mapping."}, error=True
             )
         try:
             result = await _save(hass, kind, args["key"], config, args["dry_run"])
-        except (probatio.Invalid, HomeAssistantError) as err:
+        except (probatio.Invalid, HomeAssistantError, UnsafeConfigError) as err:
             return ToolResult(data={"error": str(err)}, error=True)
         return ToolResult(data=result)
 

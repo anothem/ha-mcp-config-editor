@@ -11,6 +11,8 @@ It works by providing an `llm.py` **LLM tools platform**. The built-in `llm` int
 - **Gated on a loaded config entry** (`hass.config_entries.async_loaded_entries(DOMAIN)`), so disabling or removing the integration removes the tools.
 - **Mirrors core's config editor** (`homeassistant/components/config/{view,script,automation,scene}.py`): validate with the same validators (`script.config.async_validate_config_item`, `automation.config.async_validate_config_item`, scene `PLATFORM_SCHEMA`), then `load_yaml`, modify, `dump`, `write_utf8_file_atomic`, then reload. Key ordering matches the editors.
 - **Extra safety over core:** back up the file to `/config/mcp_config_editor_backups/` before every write (keeps 30 per file). After reload, if the reload failed or the entity is missing or `unavailable`, restore the backup and reload again.
+- **`config_yaml` is parsed with plain PyYAML (`safety.py`), never HA's `parse_yaml`.** HA's loader resolves `!include`/`!env_var` at parse time, which let an agent read any file (e.g. `.storage/auth`) or env var (`SUPERVISOR_TOKEN`) into `scripts.yaml`. Unit tests: `tests/test_safety.py`.
+- **Webhook triggers with `local_only: false` are refused**, checked before and after validation (after covers blueprint substitution). Otherwise the agent could recreate the URL-as-credential problem this integration exists to avoid.
 - **Config is passed as a YAML string** (`config_yaml`) rather than a nested object, for a simple, robust JSON schema.
 - **Tool names are prefixed `mcp_config_editor__`.** Core warns about unprefixed tools from 2027.3. Each tool sets `integration = DOMAIN`, as required by 2027.10. Tools return `ToolResult`; returning a plain dict is deprecated.
 - HA 2026.12 uses **`probatio`** (a voluptuous fork) for schemas. `probatio.Required(..., description=...)` is supported.
@@ -19,8 +21,10 @@ It works by providing an `llm.py` **LLM tools platform**. The built-in `llm` int
 - `custom_components/mcp_config_editor/`
   - `__init__.py`: trivial setup/unload
   - `config_flow.py`: single confirm step (`single_config_entry: true`)
+  - `safety.py`: YAML parsing and webhook check (PyYAML only, testable without HA)
   - `llm.py`: all the logic and both tools (`mcp_config_editor__save_config`, `mcp_config_editor__delete_config`)
   - `const.py`, `manifest.json`, `translations/en.json`
+- `tests/test_safety.py`: unit tests for `safety.py`, needs only PyYAML
 - `tests/e2e_test.py`: boots a **real** HA core from a temp config dir and exercises everything
 
 ## Running the tests
