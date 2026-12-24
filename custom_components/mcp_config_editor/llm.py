@@ -14,6 +14,7 @@ if the reload fails or leaves the entity missing or unavailable.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import difflib
 import os
 import shutil
 from typing import Any
@@ -52,7 +53,7 @@ PROMPT = (
     "current configuration first with script__get_config, "
     "automation__get_config or scene__get_config, and send the complete new "
     "configuration, not a partial one. Use dry_run to check a configuration "
-    "without saving it."
+    "and see a diff of what would change, without saving it."
 )
 
 
@@ -109,6 +110,13 @@ def _read(path: str) -> Any:
     if not os.path.isfile(path):
         return None
     return load_yaml(path)
+
+
+def _read_text(path: str) -> str:
+    if not os.path.isfile(path):
+        return ""
+    with open(path, encoding="utf-8") as file:
+        return file.read()
 
 
 def _write(path: str, data: Any) -> None:
@@ -176,6 +184,60 @@ def _put(kind: _Kind, data: Any, key: str, value: dict) -> bool:
     return False
 
 
+def _get(kind: _Kind, data: Any, key: str) -> dict | None:
+    """Return the current entry, or None if there is none."""
+    if kind.keyed:
+        return data.get(key)
+    for current in data:
+        if isinstance(current, dict) and current.get(CONF_ID) == key:
+            return current
+    return None
+
+
+def _entry_text(kind: _Kind, key: str, value: dict | None) -> str:
+    """Return an entry as it is written in the YAML file."""
+    if value is None:
+        return ""
+    return dump({key: value} if kind.keyed else [value])
+
+
+def _diff(kind: _Kind, key: str, old: dict | None, new: dict) -> str:
+    """Return a unified diff of one entry, or an empty string if it is the same."""
+    return "\n".join(
+        difflib.unified_diff(
+            _entry_text(kind, key, old).splitlines(),
+            _entry_text(kind, key, new).splitlines(),
+            f"{kind.path} (current)",
+            f"{kind.path} (new)",
+            lineterm="",
+        )
+    )
+
+
+async def _preview(
+    hass: HomeAssistant, kind: _Kind, path: str, key: str, value: dict
+) -> dict[str, Any]:
+    """Return what saving this (already validated) entry would change."""
+    async with write_lock(hass):
+        data = await _load(hass, kind, path)
+        text = await hass.async_add_executor_job(_read_text, path)
+    old = _get(kind, data, key)
+    diff = _diff(kind, key, old, value)
+    result: dict[str, Any] = {
+        "valid": True,
+        "saved": False,
+        "created": old is None,
+        "changed": bool(diff),
+        "diff": diff,
+    }
+    if data and text != dump(data):
+        result["note"] = (
+            f"Saving also rewrites the rest of {kind.path} in Home Assistant's "
+            "standard format, as the UI editors do, which drops any comments."
+        )
+    return result
+
+
 def _remove(kind: _Kind, data: Any, key: str) -> bool:
     """Remove the entry. Return True if it existed."""
     if kind.keyed:
@@ -214,11 +276,12 @@ async def _save(
     validated = await _validate(hass, kind, key, config)
     # Check again after validation, which substitutes blueprint inputs.
     check_no_public_webhooks(validated)
-    if dry_run:
-        return {"valid": True, "saved": False}
 
     path = hass.config.path(kind.path)
     value = _ordered(kind, key, config)
+    if dry_run:
+        return await _preview(hass, kind, path, key, value)
+
     async with write_lock(hass):
         data = await _load(hass, kind, path)
         existed = _put(kind, data, key, value)
@@ -300,7 +363,8 @@ class SaveConfigTool(Tool):
         "automation alias, triggers, conditions, actions and mode; for a scene "
         "name and entities. config_yaml must be plain YAML: tags such as "
         "!include, !env_var, !secret and !input are refused. Webhook triggers "
-        "must stay local only (local_only: false is refused)."
+        "must stay local only (local_only: false is refused). With dry_run, "
+        "nothing is saved and the result has a diff of what would change."
     )
     annotations = ToolAnnotations(
         read_only=False, destructive=True, idempotent=True, open_world=False
@@ -317,7 +381,7 @@ class SaveConfigTool(Tool):
             ): cv.string,
             probatio.Optional(
                 "dry_run",
-                description="Only validate; do not save.",
+                description="Only validate and return a diff; do not save.",
                 default=False,
             ): cv.boolean,
         }
