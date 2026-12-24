@@ -57,6 +57,7 @@ from .dashboards import (
     DASHBOARD_TOOLS,
     restore_dashboard,
 )
+from .helpers import HELPER_PROMPT, HELPER_TOOLS, helper_for_backup, restore_helper
 from .safety import UnsafeConfigError, check_no_public_webhooks, parse_config_yaml
 
 PROMPT = (
@@ -481,6 +482,8 @@ async def _list_backups(hass: HomeAssistant, limit: int) -> dict[str, Any]:
         elif base.startswith(DASHBOARD_BACKUP_PREFIX):
             url_path = base.removeprefix(DASHBOARD_BACKUP_PREFIX)
             group = {"kind": "dashboard", "url_path": url_path}
+        elif helper := helper_for_backup(base):
+            group = {"kind": "helper", "type": helper[0], "id": helper[1]}
         else:
             continue
         result.append({**group, "total": len(backups), "backups": backups[:limit]})
@@ -500,6 +503,8 @@ async def _restore_backup(
     if base.startswith(DASHBOARD_BACKUP_PREFIX):
         url_path = base.removeprefix(DASHBOARD_BACKUP_PREFIX)
         return await restore_dashboard(hass, url_path, text, dry_run)
+    if helper := helper_for_backup(base):
+        return await restore_helper(hass, *helper, text, dry_run)
     raise HomeAssistantError(f"'{name}' is not a backup these tools can restore.")
 
 
@@ -617,7 +622,7 @@ class ListBackupsTool(Tool):
     description = (
         "List the backups made before each change: of scripts.yaml, "
         "automations.yaml and scenes.yaml (the whole file each time) and of "
-        "each dashboard, newest first. A backup holds what was there just "
+        "each dashboard and helper, newest first. A backup holds what was there just "
         "before the change made at that time."
     )
     annotations = ToolAnnotations(
@@ -628,7 +633,7 @@ class ListBackupsTool(Tool):
         {
             probatio.Optional(
                 "limit",
-                description="How many to list per file or dashboard (30 are kept).",
+                description="How many to list per file, dashboard or helper (30 are kept).",
                 default=10,
             ): probatio.All(probatio.Coerce(int), probatio.Range(min=1, max=30)),
         }
@@ -653,8 +658,8 @@ class RestoreBackupTool(Tool):
         "automations and scenes this replaces the whole file, so it also undoes "
         "every later change to other entries in it: use dry_run first and tell "
         "the user which entries would be created, changed or removed. For a "
-        "dashboard it restores that dashboard only, and can bring back a deleted "
-        "one. What is there now is backed up first, and is put back if Home "
+        "dashboard or helper it restores only that one, and can bring back a "
+        "deleted one. What is there now is backed up first, and is put back if Home "
         "Assistant cannot load the restored version."
     )
     annotations = ToolAnnotations(
@@ -701,8 +706,9 @@ def async_get_tools(
             SaveConfigTool(),
             DeleteConfigTool(),
             *(t() for t in DASHBOARD_TOOLS),
+            *(t() for t in HELPER_TOOLS),
             ListBackupsTool(),
             RestoreBackupTool(),
         ],
-        prompt=f"{PROMPT} {DASHBOARD_PROMPT} {BACKUP_PROMPT}",
+        prompt=f"{PROMPT} {DASHBOARD_PROMPT} {HELPER_PROMPT} {BACKUP_PROMPT}",
     )

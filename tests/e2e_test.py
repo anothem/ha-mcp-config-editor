@@ -77,6 +77,9 @@ async def main() -> None:
         "mcp_config_editor__update_dashboard",
         "mcp_config_editor__save_dashboard_config",
         "mcp_config_editor__delete_dashboard",
+        "mcp_config_editor__list_helpers",
+        "mcp_config_editor__save_helper",
+        "mcp_config_editor__delete_helper",
         "mcp_config_editor__list_backups",
         "mcp_config_editor__restore_backup",
     ], names
@@ -258,6 +261,7 @@ mode: single
 
     await dashboard_tests(hass, cfg, call)
     await backup_tests(hass, cfg, call)
+    await helper_tests(hass, cfg, call)
 
     print("files:")
     for name in ("scripts.yaml", "automations.yaml", "scenes.yaml"):
@@ -679,6 +683,121 @@ async def backup_tests(hass, cfg, call) -> None:
     r = await call("mcp_config_editor__get_dashboard_config", {"url_path": "empty-dash"})
     assert not r.error and r.data["mode"] == "auto-gen", r.data
     print("   backups: ok")
+
+
+async def helper_tests(hass, cfg, call) -> None:
+    import yaml
+
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.mcp_config_editor.helpers import HELPER_TYPES, _collection
+
+    listing, save = "mcp_config_editor__list_helpers", "mcp_config_editor__save_helper"
+    delete, restore = "mcp_config_editor__delete_helper", "mcp_config_editor__restore_backup"
+    backup_dir = os.path.join(cfg, "mcp_config_editor_backups")
+
+    def helper_backups():
+        return sorted(n for n in os.listdir(backup_dir) if n.startswith("helper_"))
+
+    print("30. helpers defined in YAML are listed but not edited")
+    r = await call(listing, {})
+    assert not r.error and [h["entity_id"] for h in r.data["helpers"]] == ["input_boolean.test_switch"], r.data
+    assert r.data["helpers"][0]["editable"] is False
+    r = await call(save, {"type": "input_boolean", "id": "test_switch", "config_yaml": "name: Mine\n"})
+    assert r.error and "YAML" in r.data["error"], r.data
+    r = await call(delete, {"type": "input_boolean", "id": "test_switch"})
+    assert r.error and "YAML" in r.data["error"], r.data
+
+    print("31. create, update, delete and restore each type")
+    cases = {
+        "input_boolean": ("icon: mdi:sofa", "icon: mdi:bed"),
+        "input_button": ("icon: mdi:sofa", "icon: mdi:bed"),
+        "input_datetime": ("has_time: true", "has_date: true"),
+        "input_number": ("min: 0\nmax: 10", "min: 0\nmax: 20\nstep: 0.5\nmode: box\nunit_of_measurement: min"),
+        "input_select": ("options: [a, b]", "options: [a, b, c]"),
+        "input_text": ("max: 20", "max: 30\npattern: '[a-z]*'"),
+        "counter": ("step: 2", "step: 3\nmaximum: 9"),
+        "timer": ("duration: '00:05:00'", "duration: '00:10:00'"),
+    }
+    assert set(cases) == set(HELPER_TYPES)
+    for kind, (first, second) in cases.items():
+        entity_id = f"{kind}.e2e_helper"
+        items = _collection(hass, kind).data
+        r = await call(save, {"type": kind, "config_yaml": f"name: E2E helper\n{first}\n", "dry_run": True})
+        assert not r.error and r.data["saved"] is False and not items and hass.states.get(entity_id) is None, r.data
+        r = await call(save, {"type": kind, "config_yaml": f"name: E2E helper\n{first}\n"})
+        assert not r.error and r.data["created"] and r.data["id"] == "e2e_helper" and r.data["entity_id"] == entity_id, r.data
+        created = dict(items["e2e_helper"])
+        r = await call(listing, {"type": kind})
+        listed = next(h for h in r.data["helpers"] if h.get("id") == "e2e_helper")
+        assert {"id": "e2e_helper", **yaml.safe_load(listed["config_yaml"])} == created, listed
+        # What list returns can be sent back, and changes nothing
+        r = await call(save, {"type": kind, "id": "e2e_helper", "config_yaml": listed["config_yaml"]})
+        assert not r.error and r.data["saved"] is False and r.data["changed"] is False, r.data
+        r = await call(save, {"type": kind, "id": "e2e_helper", "config_yaml": f"name: Renamed\n{second}\n"})
+        assert not r.error and not r.data["created"] and r.data["entity_id"] == entity_id, r.data
+        assert hass.states.get(entity_id).name == "Renamed"
+        update_backup = os.path.basename(r.data["backup"])
+        updated = dict(items["e2e_helper"])
+        assert updated != created
+        r = await call(delete, {"type": kind, "id": "e2e_helper"})
+        assert not r.error and hass.states.get(entity_id) is None and not items, r.data
+        assert er.async_get(hass).async_get(entity_id) is None
+        r = await call(restore, {"backup": os.path.basename(r.data["backup"])})
+        assert not r.error and r.data["created"] and r.data["entity_id"] == entity_id, r.data
+        assert items["e2e_helper"] == updated and hass.states.get(entity_id).name == "Renamed"
+        r = await call(restore, {"backup": update_backup})
+        assert not r.error and not r.data["created"] and items["e2e_helper"] == created, r.data
+        r = await call(restore, {"backup": update_backup})
+        assert not r.error and r.data["restored"] is False and r.data["changed"] is False, r.data
+
+    print("32. invalid helpers refused, nothing changed")
+    before = helper_backups()
+    items = {kind: dict(_collection(hass, kind).data) for kind in HELPER_TYPES}
+    for args, message in (
+        ({"type": "input_boolean", "config_yaml": "icon: mdi:sofa\n"}, "name"),
+        ({"type": "input_boolean", "config_yaml": "name: x\nunknown: 1\n"}, "unknown"),
+        ({"type": "input_boolean", "config_yaml": "name: !secret dash_secret\n"}, "not allowed"),
+        ({"type": "input_boolean", "config_yaml": "- a\n"}, "mapping"),
+        ({"type": "input_number", "config_yaml": "name: x\nmin: 5\nmax: 1\n"}, "minimum"),
+        ({"type": "input_datetime", "config_yaml": "name: x\n"}, "date or a time"),
+        ({"type": "input_select", "id": "e2e_helper", "config_yaml": "name: x\noptions: []\n"}, "options"),
+        ({"type": "timer", "id": "no_such", "config_yaml": "name: x\n"}, "No timer"),
+    ):
+        r = await call(save, args)
+        assert r.error and message in r.data["error"], r.data
+    r = await call(delete, {"type": "counter", "id": "no_such"})
+    assert r.error, r.data
+    assert helper_backups() == before
+    assert items == {kind: dict(_collection(hass, kind).data) for kind in HELPER_TYPES}
+
+    print("33. failed helper changes are undone")
+    collection = _collection(hass, "input_boolean")
+    old = dict(collection.data)
+
+    async def broken(change_type, item_id, item):
+        if item.get("name") == "Fails":
+            raise OSError("listener broke")
+
+    remove = collection.async_add_listener(broken)
+    r = await call(save, {"type": "input_boolean", "id": "e2e_helper", "config_yaml": "name: Fails\n"})
+    assert r.error and "listener broke" in r.data["error"] and "restored" in r.data["error"], r.data
+    assert dict(collection.data) == old and hass.states.get("input_boolean.e2e_helper").name == "E2E helper"
+    r = await call(save, {"type": "input_boolean", "config_yaml": "name: Fails\n"})
+    remove()
+    assert r.error and dict(collection.data) == old and hass.states.get("input_boolean.fails") is None, r.data
+
+    print("34. a restored helper keeps a changed entity id")
+    er.async_get(hass).async_update_entity("counter.e2e_helper", new_entity_id="counter.mine")
+    await hass.async_block_till_done()
+    r = await call(delete, {"type": "counter", "id": "e2e_helper"})
+    assert not r.error and r.data["entity_id"] == "counter.mine", r.data
+    r = await call(restore, {"backup": os.path.basename(r.data["backup"])})
+    assert not r.error and r.data["entity_id"] == "counter.mine" and hass.states.get("counter.mine"), r.data
+    r = await call("mcp_config_editor__list_backups", {})
+    assert {"kind": "helper", "type": "input_text", "id": "e2e_helper"}.items() <= next(
+        g for g in r.data["backups"] if g.get("type") == "input_text").items(), r.data
+    print("   helpers: ok")
 
 
 asyncio.run(main())

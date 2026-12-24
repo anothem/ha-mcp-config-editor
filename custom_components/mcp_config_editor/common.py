@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import os
 import re
 import shutil
@@ -23,6 +24,17 @@ _LOCK_KEY = f"{DOMAIN}_lock"
 def write_lock(hass: HomeAssistant) -> asyncio.Lock:
     """Return the lock that serialises writes."""
     return hass.data.setdefault(_LOCK_KEY, asyncio.Lock())
+
+
+def storage_collection(hass: HomeAssistant, api_prefix: str) -> Any:
+    """Return the storage collection behind a websocket API, or None.
+
+    Home Assistant keeps the collections of dashboards and helpers only in the
+    websocket commands it registers, so find it through the create command.
+    """
+    entry = (hass.data.get("websocket_api") or {}).get(f"{api_prefix}/create")
+    handler = inspect.unwrap(entry[0]) if entry else None
+    return getattr(getattr(handler, "__self__", None), "storage_collection", None)
 
 
 async def require_admin(hass: HomeAssistant, llm_context: LLMContext) -> None:
