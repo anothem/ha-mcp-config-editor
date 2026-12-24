@@ -47,7 +47,7 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
     </td>
     <td width="33%" valign="top">
       <h3>🧪 Dry run</h3>
-      Ask the AI to check a configuration without saving it. Errors come straight from Home Assistant's validators.
+      Ask the AI to check a configuration without saving it, and to show you exactly which lines of a script, automation or scene would change. Errors come straight from Home Assistant's validators.
     </td>
   </tr>
   <tr>
@@ -78,7 +78,7 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 
 | Tool | What it does |
 |:--|:--|
-| `mcp_config_editor__save_config` | Create or replace a script, automation or scene. Set `dry_run` to validate only. |
+| `mcp_config_editor__save_config` | Create or replace a script, automation or scene. Set `dry_run` to validate it and get a diff of what would change, without saving. |
 | `mcp_config_editor__delete_config` | Delete a script, automation or scene. |
 | `mcp_config_editor__list_dashboards` | List dashboards: url, title, icon, mode, and whether they can be edited. |
 | `mcp_config_editor__get_dashboard_config` | Read a dashboard's configuration as YAML, as in its raw configuration editor. |

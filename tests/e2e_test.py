@@ -108,6 +108,9 @@ sequence:
     print("1. dry run valid script")
     r = await call("mcp_config_editor__save_config", {"kind": "script", "key": "kitchen_radio_2", "config_yaml": script_yaml, "dry_run": True})
     assert not r.error and r.data["saved"] is False
+    assert r.data["created"] and r.data["changed"] and "note" not in r.data, r.data
+    assert "+kitchen_radio_2:" in r.data["diff"] and "+  alias: Kitchen Radio 2" in r.data["diff"], r.data
+    assert open(os.path.join(cfg, "scripts.yaml")).read() == ""
     assert hass.states.get("script.kitchen_radio_2") is None
 
     print("2. save script")
@@ -131,6 +134,29 @@ sequence:
     r = await call("mcp_config_editor__save_config", {"kind": "script", "key": "kitchen_radio_2", "config_yaml": script_yaml.replace("Kitchen Radio 2", "Kitchen Radio Two")})
     assert not r.error and not r.data["created"]
     assert hass.states.get("script.kitchen_radio_2").name == "Kitchen Radio Two"
+
+    print("5b. dry run shows a diff and changes nothing")
+    scripts_path = os.path.join(cfg, "scripts.yaml")
+    r = await call("mcp_config_editor__save_config", {"kind": "script", "key": "neighbour", "config_yaml": "alias: Neighbour\nsequence: []\n"})
+    assert not r.error, r.data
+    before = open(scripts_path).read()
+    renamed = script_yaml.replace("Kitchen Radio 2", "Kitchen Radio Two")
+    r = await call("mcp_config_editor__save_config", {"kind": "script", "key": "kitchen_radio_2", "config_yaml": renamed, "dry_run": True})
+    assert not r.error and not r.data["created"] and r.data["changed"] is False and r.data["diff"] == "", r.data
+    r = await call("mcp_config_editor__save_config", {"kind": "script", "key": "kitchen_radio_2", "config_yaml": renamed.replace("mode: single", "mode: restart"), "dry_run": True})
+    lines = r.data["diff"].splitlines()
+    assert not r.error and "-  mode: single" in lines and "+  mode: restart" in lines, r.data
+    assert len([x for x in lines[2:] if x[0] in "+-"]) == 2 and "Neighbour" not in r.data["diff"], r.data
+    assert open(scripts_path).read() == before
+    r = await call("mcp_config_editor__save_config", {"kind": "script", "key": "kitchen_radio_2", "config_yaml": "sequence: 12\n", "dry_run": True})
+    assert r.error and "diff" not in r.data, r.data
+    # A comment would be dropped by a save, so the dry run says so
+    open(scripts_path, "w").write("# my comment\n" + before)
+    r = await call("mcp_config_editor__save_config", {"kind": "script", "key": "kitchen_radio_2", "config_yaml": renamed, "dry_run": True})
+    assert not r.error and "comments" in r.data["note"], r.data
+    open(scripts_path, "w").write(before)
+    r = await call("mcp_config_editor__delete_config", {"kind": "script", "key": "neighbour"})
+    assert not r.error, r.data
 
     print("6. save that cannot load is rolled back")
     # Stop configuration.yaml including scripts.yaml, so a saved script validates
@@ -174,6 +200,12 @@ mode: single
     print("9. save scene")
     r = await call("mcp_config_editor__save_config", {"kind": "scene", "key": "test_scene", "config_yaml": "name: Test scene\nentities:\n  input_boolean.test_switch: 'off'\n"})
     assert not r.error and r.data["entity_id"], r.data
+
+    print("9b. dry run diff for automations and scenes")
+    r = await call("mcp_config_editor__save_config", {"kind": "automation", "key": "test_auto_1", "config_yaml": auto_yaml.replace("mode: single", "mode: queued"), "dry_run": True})
+    assert not r.error and "-  mode: single" in r.data["diff"] and "+  mode: queued" in r.data["diff"], r.data
+    r = await call("mcp_config_editor__save_config", {"kind": "scene", "key": "test_scene", "config_yaml": "name: Test scene\nentities:\n  input_boolean.test_switch: 'on'\n", "dry_run": True})
+    assert not r.error and not r.data["created"] and "+    input_boolean.test_switch: 'on'" in r.data["diff"], r.data
 
     print("10. delete automation and script and scene")
     r = await call("mcp_config_editor__delete_config", {"kind": "automation", "key": "test_auto_1"})
