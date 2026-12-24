@@ -39,11 +39,11 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
   <tr>
     <td width="33%" valign="top">
       <h3>🛠️ Create &amp; edit</h3>
-      Scripts, automations, scenes and dashboards: create new ones or replace existing ones, including those you made in the UI.
+      Scripts, automations, scenes, dashboards and helpers: create new ones or replace existing ones, including those you made in the UI.
     </td>
     <td width="33%" valign="top">
       <h3>🗑️ Delete</h3>
-      Removes a script, automation or scene from its YAML file and its entity from Home Assistant, or deletes a dashboard, after taking a backup.
+      Removes a script, automation or scene from its YAML file and its entity from Home Assistant, or deletes a dashboard or helper, after taking a backup.
     </td>
     <td width="33%" valign="top">
       <h3>🧪 Dry run</h3>
@@ -86,10 +86,15 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 | `mcp_config_editor__update_dashboard` | Change a dashboard's title, icon, sidebar visibility or admin-only setting. |
 | `mcp_config_editor__save_dashboard_config` | Replace a dashboard's configuration. Set `dry_run` to validate only. |
 | `mcp_config_editor__delete_dashboard` | Delete a dashboard. |
-| `mcp_config_editor__list_backups` | List the backups of each file and dashboard, newest first. |
-| `mcp_config_editor__restore_backup` | Put a backup back, including a deleted dashboard. Set `dry_run` to see what would change. |
+| `mcp_config_editor__list_helpers` | List helpers with their settings. |
+| `mcp_config_editor__save_helper` | Create or update a helper: toggle, button, date/time, number, dropdown, text, counter or timer. Set `dry_run` to validate only. |
+| `mcp_config_editor__delete_helper` | Delete a helper. |
+| `mcp_config_editor__list_backups` | List the backups of each file, dashboard and helper, newest first. |
+| `mcp_config_editor__restore_backup` | Put a backup back, including a deleted dashboard or helper. Set `dry_run` to see what would change. |
 
-Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, and dashboards, which the MCP Server doesn't cover at all.
+Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus dashboards and helper settings, which the MCP Server doesn't cover at all.
+
+Helper tools work on helpers made in the UI. Ones defined in YAML are listed, but not edited.
 
 Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards defined in YAML files are refused, because they're managed in files. The default Overview can be edited once you've taken control of it (its url is then `lovelace`), but it is never deleted.
 
@@ -108,7 +113,7 @@ Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards
   </tr>
   <tr>
     <td valign="top">💾</td>
-    <td><b>Always backed up.</b> <code>scripts.yaml</code>, <code>automations.yaml</code> or <code>scenes.yaml</code>, or the dashboard's current configuration (and its settings, when those change), is copied to <code>/config/mcp_config_editor_backups/</code> before every write. The last 30 copies of each are kept. Ask the AI to list them or put one back; that is backed up too, so it can be undone.</td>
+    <td><b>Always backed up.</b> <code>scripts.yaml</code>, <code>automations.yaml</code> or <code>scenes.yaml</code>, or the dashboard's current configuration (and its settings, when those change) or the helper's settings, is copied to <code>/config/mcp_config_editor_backups/</code> before every write. The last 30 copies of each are kept. Ask the AI to list them or put one back; that is backed up too, so it can be undone.</td>
   </tr>
   <tr>
     <td valign="top">⚛️</td>
@@ -116,7 +121,7 @@ Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards
   </tr>
   <tr>
     <td valign="top">↩️</td>
-    <td><b>Automatic rollback.</b> If the reload fails, or the entity ends up missing or <code>unavailable</code>, the backup goes back and Home Assistant reloads it. A dashboard save or settings change that fails is undone the same way.</td>
+    <td><b>Automatic rollback.</b> If the reload fails, or the entity ends up missing or <code>unavailable</code>, the backup goes back and Home Assistant reloads it. A dashboard or helper change that fails is undone the same way.</td>
   </tr>
   <tr>
     <td valign="top">🙈</td>

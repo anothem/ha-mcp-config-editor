@@ -13,7 +13,6 @@ dashboards are managed in files and are refused.
 
 from __future__ import annotations
 
-import inspect
 from typing import Any
 
 import probatio
@@ -47,7 +46,13 @@ from homeassistant.util import slugify
 from homeassistant.util.json import json_loads
 from homeassistant.util.yaml import dump
 
-from .common import backup_data, relative_backup, require_admin, write_lock
+from .common import (
+    backup_data,
+    relative_backup,
+    require_admin,
+    storage_collection,
+    write_lock,
+)
 from .const import DOMAIN
 from .safety import UnsafeConfigError, check_dashboard_config, parse_config_yaml
 
@@ -88,16 +93,8 @@ def _dashboards(hass: HomeAssistant) -> dict[str | None, LovelaceConfig]:
 
 
 def _collection(hass: HomeAssistant) -> DashboardsCollection:
-    """Return the collection of storage-mode dashboards.
-
-    Home Assistant keeps it only in the websocket commands it registers, so
-    find it through the lovelace/dashboards/create command.
-    """
-    handlers = hass.data.get("websocket_api") or {}
-    entry = handlers.get("lovelace/dashboards/create")
-    handler = inspect.unwrap(entry[0]) if entry else None
-    owner = getattr(handler, "__self__", None)
-    collection = getattr(owner, "storage_collection", None)
+    """Return the collection of storage-mode dashboards."""
+    collection = storage_collection(hass, "lovelace/dashboards")
     if not isinstance(collection, DashboardsCollection):
         raise _DashboardError(
             "Could not find Home Assistant's dashboard collection."
