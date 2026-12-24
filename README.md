@@ -86,6 +86,8 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 | `mcp_config_editor__update_dashboard` | Change a dashboard's title, icon, sidebar visibility or admin-only setting. |
 | `mcp_config_editor__save_dashboard_config` | Replace a dashboard's configuration. Set `dry_run` to validate only. |
 | `mcp_config_editor__delete_dashboard` | Delete a dashboard. |
+| `mcp_config_editor__list_backups` | List the backups of each file and dashboard, newest first. |
+| `mcp_config_editor__restore_backup` | Put a backup back, including a deleted dashboard. Set `dry_run` to see what would change. |
 
 Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, and dashboards, which the MCP Server doesn't cover at all.
 
@@ -106,7 +108,7 @@ Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards
   </tr>
   <tr>
     <td valign="top">💾</td>
-    <td><b>Always backed up.</b> <code>scripts.yaml</code>, <code>automations.yaml</code> or <code>scenes.yaml</code>, or the dashboard's current configuration (and its settings, when those change), is copied to <code>/config/mcp_config_editor_backups/</code> before every write. The last 30 copies of each are kept.</td>
+    <td><b>Always backed up.</b> <code>scripts.yaml</code>, <code>automations.yaml</code> or <code>scenes.yaml</code>, or the dashboard's current configuration (and its settings, when those change), is copied to <code>/config/mcp_config_editor_backups/</code> before every write. The last 30 copies of each are kept. Ask the AI to list them or put one back; that is backed up too, so it can be undone.</td>
   </tr>
   <tr>
     <td valign="top">⚛️</td>

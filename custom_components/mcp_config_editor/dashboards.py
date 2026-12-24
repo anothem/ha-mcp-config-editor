@@ -20,6 +20,7 @@ import probatio
 
 from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.components.lovelace.const import (
+    CONF_ALLOW_SINGLE_WORD,
     CONF_URL_PATH,
     DOMAIN as LOVELACE_DOMAIN,
     LOVELACE_DATA,
@@ -62,6 +63,9 @@ DASHBOARD_PROMPT = (
 
 # The url_path of the Overview dashboard once it is in storage mode.
 OVERVIEW = LOVELACE_DOMAIN
+
+# Dashboard backups are named dashboard_<url_path>-<stamp>.yaml.
+BACKUP_PREFIX = "dashboard_"
 
 # The settings update_dashboard can change.
 _SETTINGS = ("title", "icon", "show_in_sidebar", "require_admin")
@@ -151,7 +155,7 @@ async def _backup_all(
 
 
 def _backup_base(url_path: str) -> str:
-    return f"dashboard_{url_path}"
+    return f"{BACKUP_PREFIX}{url_path}"
 
 
 async def _list(hass: HomeAssistant) -> dict[str, Any]:
@@ -263,6 +267,40 @@ def _settings_applied(
     )
 
 
+async def _apply_settings(
+    hass: HomeAssistant, url_path: str, new: dict[str, Any], backup: str
+) -> None:
+    """Change a dashboard's settings, or put the old ones back and raise."""
+    collection = _collection(hass)
+    item = _collection_item(collection, url_path)
+    old = _settings(item)
+    problem: str | None = None
+    try:
+        await collection.async_update_item(item["id"], new)
+    except Exception as err:  # noqa: BLE001 - roll back on any failure
+        problem = f"Updating failed: {err}."
+    else:
+        if not _settings_applied(hass, url_path, new):
+            problem = "The new settings were not applied."
+    if problem is None:
+        return
+
+    try:
+        await collection.async_update_item(item["id"], old)
+        restored = _settings_applied(hass, url_path, old)
+    except Exception as err:  # noqa: BLE001
+        problem += f" Restoring the previous settings failed: {err}."
+        restored = False
+    if restored:
+        problem += " The previous settings were restored."
+    else:
+        problem += (
+            " The previous settings may not be fully restored. A backup "
+            f"is at {relative_backup(hass, backup)}."
+        )
+    raise _DashboardError(problem)
+
+
 async def _update(hass: HomeAssistant, args: dict[str, Any]) -> dict[str, Any]:
     url_path = args[CONF_URL_PATH]
     updates = {key: args[key] for key in _SETTINGS if key in args}
@@ -277,37 +315,13 @@ async def _update(hass: HomeAssistant, args: dict[str, Any]) -> dict[str, Any]:
         dashboard = _storage_dashboard(hass, url_path)
         collection = _collection(hass)
         updates = collection.UPDATE_SCHEMA(updates)
-        item = _collection_item(collection, url_path)
-        old = _settings(item)
+        old = _settings(_collection_item(collection, url_path))
         new = {**old, **updates}
         if new == old:
             return {"updated": False, "url_path": url_path, **old, "backup": None}
 
         backup = await _backup_all(hass, url_path, dashboard)
-        problem: str | None = None
-        try:
-            await collection.async_update_item(item["id"], updates)
-        except Exception as err:  # noqa: BLE001 - roll back on any failure
-            problem = f"Updating failed: {err}."
-        else:
-            if not _settings_applied(hass, url_path, new):
-                problem = "The new settings were not applied."
-
-        if problem is not None:
-            try:
-                await collection.async_update_item(item["id"], old)
-                restored = _settings_applied(hass, url_path, old)
-            except Exception as err:  # noqa: BLE001
-                problem += f" Restoring the previous settings failed: {err}."
-                restored = False
-            if restored:
-                problem += " The previous settings were restored."
-            else:
-                problem += (
-                    " The previous settings may not be fully restored. A backup "
-                    f"is at {relative_backup(hass, backup)}."
-                )
-            raise _DashboardError(problem)
+        await _apply_settings(hass, url_path, new, backup)
 
     return {
         "updated": True,
@@ -317,17 +331,51 @@ async def _update(hass: HomeAssistant, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def _save(
-    hass: HomeAssistant, url_path: str, config_yaml: str, dry_run: bool
-) -> dict[str, Any]:
-    config = parse_config_yaml(config_yaml)
+def _as_stored(config: dict[str, Any]) -> dict[str, Any]:
+    """Check a configuration and return it as .storage (JSON) would hold it."""
     check_dashboard_config(config)
-    # Store exactly what the frontend would get back from .storage (JSON).
     try:
-        config = json_loads(json_dumps(config))
+        return json_loads(json_dumps(config))  # type: ignore[return-value]
     except (TypeError, ValueError) as err:
         raise _DashboardError(f"The configuration is not valid JSON: {err}") from err
 
+
+async def _apply_config(
+    hass: HomeAssistant,
+    dashboard: LovelaceStorage,
+    config: dict[str, Any] | None,
+    backup: str | None,
+) -> None:
+    """Save a configuration, or put the old one back and raise.
+
+    None means no saved configuration, as for a new dashboard.
+    """
+    old = await _current(dashboard)
+    problem: str | None = None
+    try:
+        await dashboard.async_save(config)  # type: ignore[arg-type]
+    except Exception as err:  # noqa: BLE001 - roll back on any failure
+        problem = f"Saving failed: {err}"
+    else:
+        if await _current(dashboard) != config:
+            problem = "The saved configuration did not read back the same."
+    if problem is None:
+        return
+
+    try:
+        await dashboard.async_save(old)  # type: ignore[arg-type]
+        problem += " The previous configuration was restored."
+    except Exception as err:  # noqa: BLE001
+        problem += f" Restoring the previous configuration failed: {err}."
+        if backup:
+            problem += f" A backup is at {relative_backup(hass, backup)}."
+    raise _DashboardError(problem)
+
+
+async def _save(
+    hass: HomeAssistant, url_path: str, config_yaml: str, dry_run: bool
+) -> dict[str, Any]:
+    config = _as_stored(parse_config_yaml(config_yaml))
     dashboard = _storage_dashboard(hass, url_path)
     async with write_lock(hass):
         old = await _current(dashboard)
@@ -341,24 +389,7 @@ async def _save(
             if old is not None
             else None
         )
-        problem: str | None = None
-        try:
-            await dashboard.async_save(config)
-        except Exception as err:  # noqa: BLE001 - roll back on any failure
-            problem = f"Saving failed: {err}"
-        else:
-            if await _current(dashboard) != config:
-                problem = "The saved configuration did not read back the same."
-
-        if problem is not None:
-            try:
-                await dashboard.async_save(old)  # type: ignore[arg-type]
-                problem += " The previous configuration was restored."
-            except Exception as err:  # noqa: BLE001
-                problem += f" Restoring the previous configuration failed: {err}."
-                if backup:
-                    problem += f" A backup is at {relative_backup(hass, backup)}."
-            raise _DashboardError(problem)
+        await _apply_config(hass, dashboard, config, backup)
 
     return {
         "saved": True,
@@ -381,6 +412,82 @@ async def _delete(hass: HomeAssistant, url_path: str) -> dict[str, Any]:
         backup = await _backup_all(hass, url_path, dashboard)
         await collection.async_delete_item(item_id)
     return {"deleted": True, "url_path": url_path, "backup": relative_backup(hass, backup)}
+
+
+async def restore_dashboard(
+    hass: HomeAssistant, url_path: str, text: str, dry_run: bool
+) -> dict[str, Any]:
+    """Put a dashboard back as it is in a backup.
+
+    A backup holds the configuration alone (made before saving a new one), or
+    the settings and configuration (made before changing the settings or
+    deleting the dashboard). With the settings, a deleted dashboard is created
+    again.
+    """
+    data = parse_config_yaml(text)
+    settings: dict[str, Any] | None = None
+    if isinstance(data, dict) and set(data) == {"dashboard", "config"}:
+        settings = _settings(data["dashboard"])
+        data = data["config"]
+    config = _as_stored(data) if data is not None else None
+
+    async with write_lock(hass):
+        exists = url_path in _dashboards(hass)
+        if not exists and settings is None:
+            raise _DashboardError(
+                f"There is no dashboard at '{url_path}' now, and this backup has "
+                "only its configuration. Restore a backup made when it was "
+                "deleted, or create the dashboard first."
+            )
+        result: dict[str, Any] = {
+            "url_path": url_path,
+            "created": not exists,
+            "restores": "settings and configuration" if settings else "configuration",
+            "views": len((config or {}).get("views", [])),
+        }
+        if exists:
+            dashboard = _storage_dashboard(hass, url_path)
+            old = await _current(dashboard)
+            item = _collection_item(_collection(hass), url_path)
+            changed = config != old or settings not in (None, _settings(item))
+        else:
+            changed = True
+        if dry_run or not changed:
+            return {"restored": False, "changed": changed, **result}
+
+        backup: str | None = None
+        if exists:
+            backup = await _backup_all(hass, url_path, dashboard)
+            await _apply_config(hass, dashboard, config, backup)
+            if settings is not None:
+                try:
+                    await _apply_settings(hass, url_path, settings, backup)
+                except _DashboardError:
+                    await _apply_config(hass, dashboard, old, backup)
+                    raise
+        else:
+            collection = _collection(hass)
+            item = await collection.async_create_item(
+                {
+                    **{k: v for k, v in settings.items() if v is not None},
+                    CONF_URL_PATH: url_path,
+                    # Home Assistant's own Map dashboard has no hyphen.
+                    CONF_ALLOW_SINGLE_WORD: True,
+                }
+            )
+            try:
+                await _apply_config(
+                    hass, _storage_dashboard(hass, url_path), config, None
+                )
+            except _DashboardError:
+                await collection.async_delete_item(item["id"])
+                raise
+    return {
+        "restored": True,
+        "changed": True,
+        **result,
+        "backup": relative_backup(hass, backup),
+    }
 
 
 # --- tools --------------------------------------------------------------------
