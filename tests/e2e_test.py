@@ -77,6 +77,8 @@ async def main() -> None:
         "mcp_config_editor__update_dashboard",
         "mcp_config_editor__save_dashboard_config",
         "mcp_config_editor__delete_dashboard",
+        "mcp_config_editor__list_backups",
+        "mcp_config_editor__restore_backup",
     ], names
 
     # Non-admin cannot get the API at all
@@ -255,6 +257,7 @@ mode: single
     assert open(os.path.join(cfg, "automations.yaml")).read() == before
 
     await dashboard_tests(hass, cfg, call)
+    await backup_tests(hass, cfg, call)
 
     print("files:")
     for name in ("scripts.yaml", "automations.yaml", "scenes.yaml"):
@@ -510,6 +513,172 @@ async def dashboard_settings_tests(hass, cfg, call, config_yaml) -> None:
     assert not r.error and panels["lovelace"].sidebar_title == "Home", r.data
     await collection.async_delete_item(item["id"])
     panels["lovelace"] = default_panel
+
+
+async def backup_tests(hass, cfg, call) -> None:
+    import yaml
+
+    from homeassistant.components.lovelace.const import LOVELACE_DATA
+    from homeassistant.helpers import entity_registry as er
+
+    save, delete = "mcp_config_editor__save_config", "mcp_config_editor__delete_config"
+    listing, restore = "mcp_config_editor__list_backups", "mcp_config_editor__restore_backup"
+    backup_dir = os.path.join(cfg, "mcp_config_editor_backups")
+    scripts = os.path.join(cfg, "scripts.yaml")
+    automations = os.path.join(cfg, "automations.yaml")
+    dashboards = hass.data[LOVELACE_DATA].dashboards
+
+    def read(path):
+        with open(path) as f:
+            return f.read()
+
+    def write(path, text):
+        with open(path, "w") as f:
+            f.write(text)
+
+    def name_of(r):
+        return os.path.basename(r.data["backup"])
+
+    def script(alias):
+        return f"alias: {alias}\nsequence: []\n"
+
+    print("21. list backups")
+    write(os.path.join(backup_dir, "notes.yaml"), "a: 1\n")
+    write(os.path.join(backup_dir, "other-20260101-000000-000.yaml"), "a: 1\n")
+    os.symlink(os.path.join(cfg, "secrets.yaml"), os.path.join(backup_dir, "scripts-20260101-000000-000.yaml"))
+    r = await call(listing, {"limit": 30})
+    groups = {g.get("file") or g["url_path"]: g for g in r.data["backups"]}
+    assert set(groups) == {"scripts.yaml", "automations.yaml", "scenes.yaml", "kitchen-tablet", "lovelace"}, groups
+    names = [b["backup"] for b in groups["scripts.yaml"]["backups"]]
+    assert names == sorted(names, reverse=True) and "scripts-20260101-000000-000.yaml" not in names, names
+    r = await call(listing, {"limit": 1})
+    assert all(len(g["backups"]) == 1 for g in r.data["backups"]), r.data
+
+    print("22. only listed names can be restored")
+    for bad in ("../secrets.yaml", os.path.join(cfg, "secrets.yaml"), "notes.yaml", "", "scripts-20260101-000000-000.yaml",
+                "other-20260101-000000-000.yaml", f"../mcp_config_editor_backups/{names[0]}", "scripts-20250101-000000-000.yaml"):
+        r = await call(restore, {"backup": bad})
+        assert r.error and "TOP_SECRET" not in str(r.data), r.data
+
+    print("23. restore scripts.yaml: one created, one changed, one removed")
+    await call(save, {"kind": "script", "key": "one", "config_yaml": script("One")})
+    await call(save, {"kind": "script", "key": "two", "config_yaml": script("Two")})
+    # Comments in a backed-up file survive a restore
+    write(scripts, "# my comment\n" + read(scripts))
+    wanted = read(scripts)
+    r = await call(save, {"kind": "script", "key": "one", "config_yaml": script("One changed")})
+    target = name_of(r)
+    await call(delete, {"kind": "script", "key": "two"})
+    await call(save, {"kind": "script", "key": "three", "config_yaml": script("Three")})
+    before = read(scripts)
+    r = await call(restore, {"backup": target, "dry_run": True})
+    assert not r.error and r.data["restored"] is False, r.data
+    changes = (r.data["entries_created"], r.data["entries_changed"], r.data["entries_removed"])
+    assert changes == (["two"], ["one"], ["three"]), changes
+    assert read(scripts) == before and hass.states.get("script.three") is not None
+    r = await call(restore, {"backup": target})
+    assert not r.error and r.data["restored"] is True, r.data
+    assert read(scripts) == wanted and read(os.path.join(cfg, r.data["backup"])) == before
+    assert hass.states.get("script.one").name == "One" and hass.states.get("script.two") is not None
+    assert hass.states.get("script.three") is None and er.async_get(hass).async_get("script.three") is None
+    undo = name_of(r)
+    r = await call(restore, {"backup": target})
+    assert not r.error and r.data["restored"] is False and r.data["changed"] is False, r.data
+    r = await call(restore, {"backup": undo})  # a restore can itself be undone
+    assert not r.error and read(scripts) == before and hass.states.get("script.three") is not None, r.data
+
+    print("24. a restore that cannot load is rolled back")
+    conf_path = os.path.join(cfg, "configuration.yaml")
+    conf = read(conf_path)
+    write(conf_path, conf.replace("script: !include scripts.yaml", "script: {}"))
+    r = await call(restore, {"backup": target})
+    assert r.error and "put back" in r.data["error"] and read(scripts) == before, r.data
+    write(conf_path, conf)
+    await hass.services.async_call("script", "reload", blocking=True)
+    assert hass.states.get("script.three") is not None
+
+    print("25. restore over a broken file")
+    write(scripts, "one: [unclosed\n")
+    r = await call(restore, {"backup": target})
+    assert not r.error and read(scripts) == wanted and hass.states.get("script.two") is not None, r.data
+
+    print("26. a backup is checked like a save: no public webhooks, no invalid entries")
+    before = read(automations)
+    hook = "- id: hook\n  alias: Hook\n  triggers:\n  - trigger: webhook\n    webhook_id: abc\n    local_only: false\n  actions: []\n"
+    for text, message in (
+        (hook, "local_only"),
+        (hook.replace("- id: hook\n  alias", "- alias"), "local_only"),
+        ("- id: bad\n  alias: Bad\n  triggers: []\n  actions:\n  - action: 5\n", "not valid"),
+        ("a: mapping\n", "not a list"),
+    ):
+        write(os.path.join(backup_dir, "automations-20260101-000000-000.yaml"), text)
+        r = await call(restore, {"backup": "automations-20260101-000000-000.yaml"})
+        assert r.error and message in r.data["error"] and read(automations) == before, r.data
+    # ... but one the user already has does not block restoring other entries
+    write(automations, hook)
+    await hass.services.async_call("automation", "reload", blocking=True)
+    write(os.path.join(backup_dir, "automations-20260101-000000-000.yaml"),
+          hook + "- id: fine\n  alias: Fine\n  triggers: []\n  actions: []\n")
+    r = await call(restore, {"backup": "automations-20260101-000000-000.yaml"})
+    assert not r.error and r.data["entries_created"] == ["fine"] and hass.states.get("automation.fine"), r.data
+    write(automations, before)
+    await hass.services.async_call("automation", "reload", blocking=True)
+
+    print("27. restore a deleted dashboard, with its settings")
+    r = await call(listing, {})
+    newest = next(g for g in r.data["backups"] if g.get("url_path") == "kitchen-tablet")["backups"][0]["backup"]
+    r = await call(restore, {"backup": newest, "dry_run": True})
+    assert not r.error and r.data["created"] and "kitchen-tablet" not in dashboards, r.data
+    r = await call(restore, {"backup": newest})
+    assert not r.error and r.data["restored"] and r.data["views"] == 1, r.data
+    config = await dashboards["kitchen-tablet"].async_load(False)
+    assert config["views"][0]["title"] == "Radios" and dashboards["kitchen-tablet"].config["icon"] == "mdi:radio"
+
+    print("28. restore a dashboard's configuration, then its settings")
+    r = await call("mcp_config_editor__save_dashboard_config", {"url_path": "kitchen-tablet", "config_yaml": "views: []\n"})
+    config_backup = name_of(r)
+    r = await call("mcp_config_editor__update_dashboard", {"url_path": "kitchen-tablet", "title": "Galley", "icon": ""})
+    settings_backup = name_of(r)
+    r = await call(restore, {"backup": config_backup})
+    assert not r.error and r.data["restores"] == "configuration", r.data
+    assert await dashboards["kitchen-tablet"].async_load(False) == config
+    assert dashboards["kitchen-tablet"].config["title"] == "Galley"
+    store = dashboards["kitchen-tablet"]._store
+    real_save, calls = store.async_save, []
+
+    async def failing_once(data):
+        calls.append(data)
+        if len(calls) == 1:
+            raise OSError("disk full")
+        await real_save(data)
+
+    store.async_save = failing_once
+    r = await call(restore, {"backup": settings_backup})
+    store.async_save = real_save
+    assert r.error and "disk full" in r.data["error"], r.data
+    assert await dashboards["kitchen-tablet"].async_load(False) == config
+    r = await call(restore, {"backup": settings_backup})
+    assert not r.error and await dashboards["kitchen-tablet"].async_load(False) == {"views": []}, r.data
+    assert dashboards["kitchen-tablet"].config["title"] == "Kitchen" and dashboards["kitchen-tablet"].config["icon"] == "mdi:radio"
+    r = await call("mcp_config_editor__delete_dashboard", {"url_path": "kitchen-tablet"})
+    r = await call(restore, {"backup": config_backup})
+    assert r.error and "only its configuration" in r.data["error"], r.data
+
+    print("29. a dashboard with no saved configuration, and the single-word Map dashboard")
+    for url_path in ("empty-dash", "map"):
+        if url_path == "map" and "map" not in dashboards:
+            from custom_components.mcp_config_editor.dashboards import _collection
+
+            await _collection(hass).async_create_item({"url_path": "map", "title": "Map", "allow_single_word": True})
+        elif url_path != "map":
+            await call("mcp_config_editor__create_dashboard", {"url_path": url_path, "title": "Empty"})
+        r = await call("mcp_config_editor__delete_dashboard", {"url_path": url_path})
+        assert not r.error, r.data
+        r = await call(restore, {"backup": name_of(r)})
+        assert not r.error and r.data["created"] and url_path in dashboards, r.data
+    r = await call("mcp_config_editor__get_dashboard_config", {"url_path": "empty-dash"})
+    assert not r.error and r.data["mode"] == "auto-gen", r.data
+    print("   backups: ok")
 
 
 asyncio.run(main())

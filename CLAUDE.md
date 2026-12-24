@@ -16,6 +16,7 @@ This project is **only the integration's code**. Don't use the Home Assistant MC
 - **Extra safety over core:** back up the file to `/config/mcp_config_editor_backups/` before every write (keeps 30 per file). After reload, if the reload failed or the entity is missing or `unavailable`, restore the backup and reload again.
 - **`config_yaml` is parsed with plain PyYAML (`safety.py`), never HA's `parse_yaml`.** HA's loader resolves `!include`/`!env_var` at parse time, which let an agent read any file (e.g. `.storage/auth`) or env var (`SUPERVISOR_TOKEN`) into `scripts.yaml`. Unit tests: `tests/test_safety.py`.
 - **`save_config` with `dry_run` returns a unified diff** of the one entry (`llm._preview`), after the same validation and webhook checks as a save. Only that entry is diffed, so a preview never shows the rest of the file; a `note` says when saving would also reformat the file and drop comments.
+- **Restoring backups** (`restore_backup`): the name is only matched against the listed files (exact `<base>-<stamp>.yaml`, no symlinks), never used as a path. A script/automation/scene backup is the whole file and is put back byte for byte, but every entry that differs from the current file must first pass the same validation and webhook checks as a save. Entities already broken before the restore don't count as a failure. Dashboard backups with settings can recreate a deleted dashboard.
 - **Webhook triggers with `local_only: false` are refused**, checked before and after validation (after covers blueprint substitution). Otherwise the agent could recreate the URL-as-credential problem this integration exists to avoid.
 - **Config is passed as a YAML string** (`config_yaml`) rather than a nested object, for a simple, robust JSON schema.
 - **Tool names are prefixed `mcp_config_editor__`.** Core warns about unprefixed tools from 2027.3. Each tool sets `integration = DOMAIN`, as required by 2027.10. Tools return `ToolResult`; returning a plain dict is deprecated.
@@ -28,7 +29,7 @@ This project is **only the integration's code**. Don't use the Home Assistant MC
   - `config_flow.py`: single confirm step (`single_config_entry: true`)
   - `safety.py`: YAML parsing and webhook check (PyYAML only, testable without HA)
   - `common.py`: write lock, backups and admin check, shared by both tool modules
-  - `llm.py`: the platform entry point (`async_get_tools`), plus the script/automation/scene logic and tools (`mcp_config_editor__save_config`, `mcp_config_editor__delete_config`)
+  - `llm.py`: the platform entry point (`async_get_tools`), plus the script/automation/scene logic and tools (`mcp_config_editor__save_config`, `mcp_config_editor__delete_config`) and the backup tools (`mcp_config_editor__list_backups`, `mcp_config_editor__restore_backup`)
   - `dashboards.py`: dashboard logic and tools (`mcp_config_editor__list_dashboards`, `__get_dashboard_config`, `__create_dashboard`, `__update_dashboard`, `__save_dashboard_config`, `__delete_dashboard`)
   - `const.py`, `manifest.json`, `translations/en.json`
 - `tests/test_safety.py`: unit tests for `safety.py`, needs only PyYAML
@@ -45,7 +46,7 @@ uv pip install --python .venv -r requirements-test.txt
 CI (`.github/workflows/`) runs the same test plus `hassfest` and HACS validation.
 Tracebacks for `ffmpeg`, `infrared` and `radio_frequency` during boot are unrelated optional components and can be ignored. `pytest-homeassistant-custom-component` had no release for 2026.12 at the time of writing (installing it downgrades HA), hence the bootstrap-based script.
 
-Status (20 Dec 2026): all e2e steps (1–20, plus 5b, 9b, 11b–11c and 19b–19e; 13–20 are dashboards) and `tests/test_safety.py` pass. MCP schema rendering was verified with `homeassistant.components.mcp_server.server._format_tool`.
+Status (20 Dec 2026): all e2e steps (1–29, plus 5b, 9b, 11b–11c and 19b–19e; 13–20 are dashboards, 21–29 backups) and `tests/test_safety.py` pass. MCP schema rendering was verified with `homeassistant.components.mcp_server.server._format_tool`.
 
 ## Facts checked against HA 2026.12.3 (for the README)
 - HACS is built in as **Marketplace** since 2026.11 (`homeassistant/components/marketplace`): Settings → Marketplace → Add from link. It still reads `hacs.json`, and rewrites relative README image paths to raw.githubusercontent.com. My link: `marketplace_repository` (`hacs_repository` is the legacy alias).
@@ -65,5 +66,5 @@ Done in the first commit: renamed from the working name "Claude Builder" (`claud
 1. **Watch the first CI run** and fix anything hassfest or HACS flag. HACS checks for brands, topics and description are ignored until the repo goes public.
 2. **Port the e2e script to pytest** once `pytest-homeassistant-custom-component` supports 2026.12+.
 3. **Before going public:** add repo topics and a description, cut GitHub releases so the Marketplace shows versions (`v0.1.1` done 20 Dec 2026, the first release, with the dashboard tools; `v0.2.0` when the owner says it's ready). To release: bump `version` in `manifest.json` via a PR, merge, then create the release on `main` with tag `vX.Y.Z`, and consider submitting a brand icon to home-assistant/brands.
-4. **Possible features** are tracked as GitHub issues (label `enhancement`), not in the README: helpers (#5), list/restore backups (#6). Dashboards (#4), their settings (#10) and the dry-run diff (#7) are done.
+4. **Possible features** are tracked as GitHub issues (label `enhancement`), not in the README: helpers (#5). Dashboards (#4), their settings (#10), the dry-run diff (#7) and listing/restoring backups (#6) are done.
 5. **First real use once installed on the owner's Green:** "Kitchen Radio 1" and "Kitchen Radio 2" scripts on `media_player.kitchen` (Sonos Play) using the BBC UK HLS streams `http://as-hls-uk-live.akamaized.net/pool_74208725/live/uk/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8` and `.../pool_01505109/live/uk/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8`, plus Jazz FM via a Sonos favourite (direct AAC stream rejected with UPnP 714).

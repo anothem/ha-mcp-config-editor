@@ -42,9 +42,21 @@ from homeassistant.helpers.llm import (
 from homeassistant.util.file import write_utf8_file_atomic
 from homeassistant.util.yaml import dump, load_yaml
 
-from .common import backup_file, relative_backup, require_admin, write_lock
+from .common import (
+    backup_file,
+    find_backup,
+    list_backups,
+    relative_backup,
+    require_admin,
+    write_lock,
+)
 from .const import DOMAIN
-from .dashboards import DASHBOARD_PROMPT, DASHBOARD_TOOLS
+from .dashboards import (
+    BACKUP_PREFIX as DASHBOARD_BACKUP_PREFIX,
+    DASHBOARD_PROMPT,
+    DASHBOARD_TOOLS,
+    restore_dashboard,
+)
 from .safety import UnsafeConfigError, check_no_public_webhooks, parse_config_yaml
 
 PROMPT = (
@@ -54,6 +66,13 @@ PROMPT = (
     "automation__get_config or scene__get_config, and send the complete new "
     "configuration, not a partial one. Use dry_run to check a configuration "
     "and see a diff of what would change, without saving it."
+)
+
+BACKUP_PROMPT = (
+    "Every change is backed up first. To undo one, find the backup with "
+    "mcp_config_editor__list_backups and put it back with "
+    "mcp_config_editor__restore_backup (use dry_run first to see what it "
+    "would change)."
 )
 
 
@@ -339,6 +358,151 @@ async def _delete(hass: HomeAssistant, kind: _Kind, key: str) -> dict[str, Any]:
     }
 
 
+# --- restoring backups --------------------------------------------------------
+
+
+def _entries(kind: _Kind, data: Any) -> list[tuple[str | None, dict]]:
+    """Return the entries with their keys. Hand-written ones may have no id."""
+    if kind.keyed:
+        return [(str(key), value) for key, value in data.items()]
+    return [
+        (str(entry[CONF_ID]) if CONF_ID in entry else None, entry)
+        for entry in data
+        if isinstance(entry, dict)
+    ]
+
+
+def _broken(hass: HomeAssistant, kind: _Kind, keys: set[str]) -> set[str]:
+    """Return the keys whose entity is missing or unavailable, unless disabled."""
+    broken = set()
+    for key in keys:
+        entity_id = _entity_id(hass, kind, key)
+        entry = er.async_get(hass).async_get(entity_id) if entity_id else None
+        if entry is not None and entry.disabled:
+            continue
+        state = hass.states.get(entity_id) if entity_id else None
+        if state is None or state.state == STATE_UNAVAILABLE:
+            broken.add(key)
+    return broken
+
+
+async def _restore_file(
+    hass: HomeAssistant, kind: _Kind, backup_path: str, text: str, dry_run: bool
+) -> dict[str, Any]:
+    """Put a whole YAML file back as it is in a backup, then reload and check it.
+
+    The entries that would change must pass the same checks as a save, so a
+    restore cannot bring back something that a save would refuse.
+    """
+    path = hass.config.path(kind.path)
+    new = _entries(kind, await _load(hass, kind, backup_path))
+    async with write_lock(hass):
+        try:
+            old = _entries(kind, await _load(hass, kind, path))
+        except HomeAssistantError:
+            old = []  # the current file is broken: a good reason to restore
+
+        old_keys = {key for key, _ in old if key is not None}
+        new_keys = {key for key, _ in new if key is not None}
+        differing = [entry for entry in new if entry not in old]
+        changed_keys = {key for key, _ in differing if key is not None}
+        for index, (key, value) in enumerate(differing):
+            name = key if key is not None else f"entry {index + 1} without an id"
+            if not isinstance(value, dict):
+                raise HomeAssistantError(f"{kind.domain} '{name}' is not a mapping.")
+            config = {k: v for k, v in value.items() if k != CONF_ID or kind.keyed}
+            try:
+                check_no_public_webhooks(config)
+                check_no_public_webhooks(
+                    await _validate(hass, kind, key or name, config)
+                )
+            except (probatio.Invalid, HomeAssistantError, UnsafeConfigError) as err:
+                raise HomeAssistantError(
+                    f"Not restored, because {kind.domain} '{name}' in the backup "
+                    f"is not valid now: {err}"
+                ) from err
+
+        current_text = await hass.async_add_executor_job(_read_text, path)
+        result: dict[str, Any] = {
+            "file": kind.path,
+            "changed": current_text != text,
+            "entries_created": sorted(new_keys - old_keys),
+            "entries_changed": sorted(changed_keys & old_keys),
+            "entries_removed": sorted(old_keys - new_keys),
+        }
+        if dry_run or not result["changed"]:
+            return {"restored": False, **result}
+
+        broken_before = _broken(hass, kind, new_keys - changed_keys)
+        backup = await hass.async_add_executor_job(
+            backup_file, hass.config.config_dir, path
+        )
+        await hass.async_add_executor_job(write_utf8_file_atomic, path, text)
+        problem: str | None = None
+        try:
+            await _reload(hass, kind, None)
+        except HomeAssistantError as err:
+            problem = f"Reload failed: {err}"
+        else:
+            if broken := _broken(hass, kind, new_keys) - broken_before:
+                problem = (
+                    "After reloading, these are missing or unavailable: "
+                    f"{', '.join(sorted(broken))}."
+                )
+        if problem is not None:
+            if backup is not None:
+                await hass.async_add_executor_job(_restore, backup, path)
+            else:
+                await hass.async_add_executor_job(write_utf8_file_atomic, path, "")
+            await _reload(hass, kind, None)
+            raise HomeAssistantError(f"{problem} The previous file was put back.")
+
+        for key in old_keys - new_keys:
+            if entity_id := _entity_id(hass, kind, key):
+                er.async_get(hass).async_remove(entity_id)
+    return {"restored": True, **result, "backup": relative_backup(hass, backup)}
+
+
+def _kind_for_backup(base: str) -> _Kind | None:
+    """Return the kind whose file has backups with this base name."""
+    for kind in KINDS.values():
+        if os.path.splitext(kind.path)[0] == base:
+            return kind
+    return None
+
+
+async def _list_backups(hass: HomeAssistant, limit: int) -> dict[str, Any]:
+    found = await hass.async_add_executor_job(list_backups, hass.config.config_dir)
+    result = []
+    for base, backups in sorted(found.items()):
+        group: dict[str, Any]
+        if kind := _kind_for_backup(base):
+            group = {"kind": kind.domain, "file": kind.path}
+        elif base.startswith(DASHBOARD_BACKUP_PREFIX):
+            url_path = base.removeprefix(DASHBOARD_BACKUP_PREFIX)
+            group = {"kind": "dashboard", "url_path": url_path}
+        else:
+            continue
+        result.append({**group, "total": len(backups), "backups": backups[:limit]})
+    return {"backups": result}
+
+
+async def _restore_backup(
+    hass: HomeAssistant, name: str, dry_run: bool
+) -> dict[str, Any]:
+    base, path = await hass.async_add_executor_job(
+        find_backup, hass.config.config_dir, name
+    )
+    # Read it now: backing up the current file can prune the oldest backup.
+    text = await hass.async_add_executor_job(_read_text, path)
+    if kind := _kind_for_backup(base):
+        return await _restore_file(hass, kind, path, text, dry_run)
+    if base.startswith(DASHBOARD_BACKUP_PREFIX):
+        url_path = base.removeprefix(DASHBOARD_BACKUP_PREFIX)
+        return await restore_dashboard(hass, url_path, text, dry_run)
+    raise HomeAssistantError(f"'{name}' is not a backup these tools can restore.")
+
+
 # --- tools --------------------------------------------------------------------
 
 _KIND_FIELD = probatio.Required(
@@ -445,6 +609,84 @@ class DeleteConfigTool(Tool):
         return ToolResult(data=result)
 
 
+class ListBackupsTool(Tool):
+    """List the backups."""
+
+    name = "mcp_config_editor__list_backups"
+    title = "List backups"
+    description = (
+        "List the backups made before each change: of scripts.yaml, "
+        "automations.yaml and scenes.yaml (the whole file each time) and of "
+        "each dashboard, newest first. A backup holds what was there just "
+        "before the change made at that time."
+    )
+    annotations = ToolAnnotations(
+        read_only=True, destructive=False, idempotent=True, open_world=False
+    )
+    integration = DOMAIN
+    parameters = probatio.Schema(
+        {
+            probatio.Optional(
+                "limit",
+                description="How many to list per file or dashboard (30 are kept).",
+                default=10,
+            ): probatio.All(probatio.Coerce(int), probatio.Range(min=1, max=30)),
+        }
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
+    ) -> ToolResult:
+        """List the backups."""
+        await require_admin(hass, llm_context)
+        args = self.parameters(tool_input.tool_args)
+        return ToolResult(data=await _list_backups(hass, args["limit"]))
+
+
+class RestoreBackupTool(Tool):
+    """Restore a backup."""
+
+    name = "mcp_config_editor__restore_backup"
+    title = "Restore backup"
+    description = (
+        "Put back a backup from mcp_config_editor__list_backups. For scripts, "
+        "automations and scenes this replaces the whole file, so it also undoes "
+        "every later change to other entries in it: use dry_run first and tell "
+        "the user which entries would be created, changed or removed. For a "
+        "dashboard it restores that dashboard only, and can bring back a deleted "
+        "one. What is there now is backed up first, and is put back if Home "
+        "Assistant cannot load the restored version."
+    )
+    annotations = ToolAnnotations(
+        read_only=False, destructive=True, idempotent=True, open_world=False
+    )
+    integration = DOMAIN
+    parameters = probatio.Schema(
+        {
+            probatio.Required(
+                "backup", description="The backup's name, exactly as listed."
+            ): cv.string,
+            probatio.Optional(
+                "dry_run",
+                description="Only check it and say what would change.",
+                default=False,
+            ): cv.boolean,
+        }
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
+    ) -> ToolResult:
+        """Restore the backup."""
+        await require_admin(hass, llm_context)
+        args = self.parameters(tool_input.tool_args)
+        try:
+            result = await _restore_backup(hass, args["backup"], args["dry_run"])
+        except (probatio.Invalid, HomeAssistantError, UnsafeConfigError) as err:
+            return ToolResult(data={"error": str(err)}, error=True)
+        return ToolResult(data=result)
+
+
 @callback
 def async_get_tools(
     hass: HomeAssistant, llm_context: LLMContext, api_id: str
@@ -455,6 +697,12 @@ def async_get_tools(
     if not hass.config_entries.async_loaded_entries(DOMAIN):
         return None
     return LLMTools(
-        tools=[SaveConfigTool(), DeleteConfigTool(), *(t() for t in DASHBOARD_TOOLS)],
-        prompt=f"{PROMPT} {DASHBOARD_PROMPT}",
+        tools=[
+            SaveConfigTool(),
+            DeleteConfigTool(),
+            *(t() for t in DASHBOARD_TOOLS),
+            ListBackupsTool(),
+            RestoreBackupTool(),
+        ],
+        prompt=f"{PROMPT} {DASHBOARD_PROMPT} {BACKUP_PROMPT}",
     )

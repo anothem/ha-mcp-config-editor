@@ -47,6 +47,10 @@ def _new_backup_path(config_dir: str, base: str) -> str:
     return os.path.join(backup_dir, f"{base}-{stamp}.yaml")
 
 
+def _backup_pattern(base: str) -> re.Pattern[str]:
+    return re.compile(rf"^{re.escape(base)}-(\d{{8}}-\d{{6}}-\d{{3}})\.yaml$")
+
+
 def _prune(backup_path: str, base: str) -> None:
     """Keep the newest copies of this base name only.
 
@@ -54,7 +58,7 @@ def _prune(backup_path: str, base: str) -> None:
     backups of dashboard_kitchen-radio.
     """
     backup_dir = os.path.dirname(backup_path)
-    pattern = re.compile(rf"^{re.escape(base)}-\d{{8}}-\d{{6}}-\d{{3}}\.yaml$")
+    pattern = _backup_pattern(base)
     copies = sorted(name for name in os.listdir(backup_dir) if pattern.match(name))
     for old in copies[:-KEEP_BACKUPS_PER_FILE]:
         os.remove(os.path.join(backup_dir, old))
@@ -78,6 +82,42 @@ def backup_data(config_dir: str, base: str, data: Any) -> str:
     write_utf8_file_atomic(dest, contents)
     _prune(dest, base)
     return dest
+
+
+# A backup's base name (which cannot hold a path separator) and its timestamp.
+_BACKUP_NAME = re.compile(r"^([A-Za-z0-9_-]+)-(\d{8}-\d{6})-\d{3}\.yaml$")
+
+
+def list_backups(config_dir: str) -> dict[str, list[dict[str, str]]]:
+    """Return the backups by base name, newest first."""
+    backup_dir = os.path.join(config_dir, BACKUP_DIR)
+    if not os.path.isdir(backup_dir):
+        return {}
+    found: dict[str, list[dict[str, str]]] = {}
+    for name in sorted(os.listdir(backup_dir), reverse=True):
+        path = os.path.join(backup_dir, name)
+        match = _BACKUP_NAME.match(name)
+        if match is None or os.path.islink(path) or not os.path.isfile(path):
+            continue
+        taken = time.strptime(match[2], "%Y%m%d-%H%M%S")
+        found.setdefault(match[1], []).append(
+            {"backup": name, "taken": time.strftime("%Y-%m-%d %H:%M:%S", taken)}
+        )
+    return found
+
+
+def find_backup(config_dir: str, name: str) -> tuple[str, str]:
+    """Return the base name and path of a backup that list_backups returns.
+
+    The name is only compared with the listed names, never used as a path.
+    """
+    for base, backups in list_backups(config_dir).items():
+        for backup in backups:
+            if backup["backup"] == name:
+                return base, os.path.join(config_dir, BACKUP_DIR, backup["backup"])
+    raise HomeAssistantError(
+        f"No backup named '{name}'. Use mcp_config_editor__list_backups to see them."
+    )
 
 
 def relative_backup(hass: HomeAssistant, backup: str | None) -> str | None:
