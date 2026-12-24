@@ -83,6 +83,7 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 | `mcp_config_editor__list_dashboards` | List dashboards: url, title, icon, mode, and whether they can be edited. |
 | `mcp_config_editor__get_dashboard_config` | Read a dashboard's configuration as YAML, as in its raw configuration editor. |
 | `mcp_config_editor__create_dashboard` | Add a new dashboard, like **Settings → Dashboards → Add dashboard**. |
+| `mcp_config_editor__update_dashboard` | Change a dashboard's title, icon, sidebar visibility or admin-only setting. |
 | `mcp_config_editor__save_dashboard_config` | Replace a dashboard's configuration. Set `dry_run` to validate only. |
 | `mcp_config_editor__delete_dashboard` | Delete a dashboard. |
 
@@ -105,7 +106,7 @@ Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards
   </tr>
   <tr>
     <td valign="top">💾</td>
-    <td><b>Always backed up.</b> <code>scripts.yaml</code>, <code>automations.yaml</code> or <code>scenes.yaml</code>, or the dashboard's current configuration, is copied to <code>/config/mcp_config_editor_backups/</code> before every write. The last 30 copies of each are kept.</td>
+    <td><b>Always backed up.</b> <code>scripts.yaml</code>, <code>automations.yaml</code> or <code>scenes.yaml</code>, or the dashboard's current configuration (and its settings, when those change), is copied to <code>/config/mcp_config_editor_backups/</code> before every write. The last 30 copies of each are kept.</td>
   </tr>
   <tr>
     <td valign="top">⚛️</td>
@@ -113,7 +114,7 @@ Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards
   </tr>
   <tr>
     <td valign="top">↩️</td>
-    <td><b>Automatic rollback.</b> If the reload fails, or the entity ends up missing or <code>unavailable</code>, the backup goes back and Home Assistant reloads it. A dashboard save that fails is undone the same way.</td>
+    <td><b>Automatic rollback.</b> If the reload fails, or the entity ends up missing or <code>unavailable</code>, the backup goes back and Home Assistant reloads it. A dashboard save or settings change that fails is undone the same way.</td>
   </tr>
   <tr>
     <td valign="top">🙈</td>
