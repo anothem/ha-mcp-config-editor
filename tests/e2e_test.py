@@ -74,6 +74,7 @@ async def main() -> None:
         "mcp_config_editor__list_dashboards",
         "mcp_config_editor__get_dashboard_config",
         "mcp_config_editor__create_dashboard",
+        "mcp_config_editor__update_dashboard",
         "mcp_config_editor__save_dashboard_config",
         "mcp_config_editor__delete_dashboard",
     ], names
@@ -375,6 +376,8 @@ async def dashboard_tests(hass, cfg, call) -> None:
     r = await call("mcp_config_editor__get_dashboard_config", {"url_path": "kitchen-tablet"})
     assert yaml.safe_load(r.data["config_yaml"]) == yaml.safe_load(second), r.data
 
+    await dashboard_settings_tests(hass, cfg, call, second)
+
     print("20. delete dashboard")
     r = await call("mcp_config_editor__delete_dashboard", {"url_path": "lovelace"})
     assert r.error and "Overview" in r.data["error"], r.data
@@ -389,6 +392,92 @@ async def dashboard_tests(hass, cfg, call) -> None:
     r = await call("mcp_config_editor__delete_dashboard", {"url_path": "kitchen-tablet"})
     assert r.error, r.data
     print("   dashboards: ok")
+
+
+async def dashboard_settings_tests(hass, cfg, call, config_yaml) -> None:
+    import yaml
+
+    from homeassistant.components.frontend import DATA_PANELS
+    from homeassistant.components.lovelace.const import LOVELACE_DATA
+
+    from custom_components.mcp_config_editor.dashboards import _collection
+
+    tool = "mcp_config_editor__update_dashboard"
+    dashboards = hass.data[LOVELACE_DATA].dashboards
+    panels = hass.data[DATA_PANELS]
+    collection = _collection(hass)
+    backup_dir = os.path.join(cfg, "mcp_config_editor_backups")
+    original = {"title": "Kitchen", "icon": "mdi:radio", "show_in_sidebar": True, "require_admin": False}
+
+    def settings():
+        """Return the settings, checking collection, dashboard and panel agree."""
+        item = next(i for i in collection.async_items() if i["url_path"] == "kitchen-tablet")
+        panel = panels["kitchen-tablet"]
+        result = {key: item.get(key) for key in original}
+        assert {key: dashboards["kitchen-tablet"].config.get(key) for key in original} == result
+        assert (panel.sidebar_title, panel.show_in_sidebar, panel.require_admin) == (
+            result["title"], result["show_in_sidebar"], result["require_admin"])
+        assert result["icon"] is None or panel.sidebar_icon == result["icon"]
+        return result
+
+    print("19b. invalid settings updates refused, nothing changed")
+    before = sorted(os.listdir(backup_dir))
+    for args, message in (
+        ({"url_path": "kitchen-tablet"}, "at least one"),
+        ({"url_path": "kitchen-tablet", "title": " "}, "title"),
+        ({"url_path": "kitchen-tablet", "title": "New", "icon": "radio"}, "icon"),
+        ({"url_path": "yaml-dash", "title": "New"}, "YAML mode"),
+        ({"url_path": "no-such", "title": "New"}, "No dashboard"),
+        ({"url_path": "lovelace", "title": "New"}, "No dashboard"),
+    ):
+        r = await call(tool, args)
+        assert r.error and message in r.data["error"], r.data
+    r = await call(tool, {"url_path": "kitchen-tablet", "title": "Kitchen"})
+    assert not r.error and r.data["updated"] is False and r.data["backup"] is None, r.data
+    assert settings() == original
+    assert sorted(os.listdir(backup_dir)) == before
+
+    print("19c. update settings")
+    r = await call(tool, {"url_path": "kitchen-tablet", "title": "Galley"})
+    assert not r.error and r.data["updated"], r.data
+    assert settings() == {**original, "title": "Galley"}
+    with open(os.path.join(cfg, r.data["backup"])) as f:
+        saved = yaml.safe_load(f)
+    assert saved["dashboard"] == {**original, "url_path": "kitchen-tablet"}, saved
+    assert saved["config"] == yaml.safe_load(config_yaml), saved
+    r = await call(tool, {"url_path": "kitchen-tablet", "icon": "", "show_in_sidebar": False, "require_admin": True})
+    assert not r.error, r.data
+    assert settings() == {"title": "Galley", "icon": None, "show_in_sidebar": False, "require_admin": True}
+    assert await dashboards["kitchen-tablet"].async_load(False) == yaml.safe_load(config_yaml)
+
+    print("19d. failed settings update is rolled back")
+    changed = settings()
+    calls = []
+
+    async def failing_once(change_type, item_id, item):
+        calls.append(item)
+        if len(calls) == 1:
+            raise OSError("listener broke")
+
+    remove = collection.async_add_listener(failing_once)
+    r = await call(tool, {"url_path": "kitchen-tablet", **original})
+    remove()
+    assert r.error and "listener broke" in r.data["error"] and "were restored" in r.data["error"], r.data
+    assert len(calls) == 2 and settings() == changed
+
+    r = await call(tool, {"url_path": "kitchen-tablet", **original})
+    assert not r.error and settings() == original, r.data
+
+    print("19e. Overview settings, once it is in storage mode")
+    # What HA's own migration does when the Overview has a saved configuration
+    # (at startup, before the default panel is registered).
+    default_panel = panels.pop("lovelace")
+    item = await collection.async_create_item(
+        {"allow_single_word": True, "url_path": "lovelace", "title": "Overview", "icon": "mdi:view-dashboard"})
+    r = await call(tool, {"url_path": "lovelace", "title": "Home"})
+    assert not r.error and panels["lovelace"].sidebar_title == "Home", r.data
+    await collection.async_delete_item(item["id"])
+    panels["lovelace"] = default_panel
 
 
 asyncio.run(main())

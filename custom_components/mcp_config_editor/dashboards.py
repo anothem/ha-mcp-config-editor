@@ -18,6 +18,7 @@ from typing import Any
 
 import probatio
 
+from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.components.lovelace.const import (
     CONF_URL_PATH,
     DOMAIN as LOVELACE_DOMAIN,
@@ -54,12 +55,16 @@ DASHBOARD_PROMPT = (
     "mcp_config_editor__get_dashboard_config to read them, "
     "mcp_config_editor__create_dashboard to add one, "
     "mcp_config_editor__save_dashboard_config to replace a dashboard's "
-    "configuration (read it first and send the complete new configuration) "
-    "and mcp_config_editor__delete_dashboard to delete one."
+    "configuration (read it first and send the complete new configuration), "
+    "mcp_config_editor__update_dashboard to change its title, icon, sidebar or "
+    "admin-only setting, and mcp_config_editor__delete_dashboard to delete one."
 )
 
 # The url_path of the Overview dashboard once it is in storage mode.
 OVERVIEW = LOVELACE_DOMAIN
+
+# The settings update_dashboard can change.
+_SETTINGS = ("title", "icon", "show_in_sidebar", "require_admin")
 
 _YAML_MODE = (
     "Dashboard '{}' is in YAML mode: it is managed in a YAML file named in "
@@ -116,6 +121,33 @@ async def _current(dashboard: LovelaceStorage) -> dict[str, Any] | None:
         return await dashboard.async_load(False)
     except ConfigNotFound:
         return None
+
+
+def _collection_item(
+    collection: DashboardsCollection, url_path: str
+) -> dict[str, Any]:
+    """Return the collection's item (the settings) for a dashboard, or raise."""
+    for item in collection.async_items():
+        if item.get(CONF_URL_PATH) == url_path:
+            return item
+    raise _DashboardError(f"No storage-mode dashboard at '{url_path}'.")
+
+
+async def _backup_all(
+    hass: HomeAssistant, url_path: str, dashboard: LovelaceStorage
+) -> str:
+    """Back up a dashboard's settings and configuration together."""
+    meta = {
+        key: value
+        for key, value in (dashboard.config or {}).items()
+        if key not in ("id", "mode")
+    }
+    return await hass.async_add_executor_job(
+        backup_data,
+        hass.config.config_dir,
+        _backup_base(url_path),
+        {"dashboard": meta, "config": await _current(dashboard)},
+    )
 
 
 def _backup_base(url_path: str) -> str:
@@ -212,6 +244,79 @@ async def _create(hass: HomeAssistant, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _settings(item: dict[str, Any]) -> dict[str, Any]:
+    return {key: item.get(key) for key in _SETTINGS}
+
+
+def _settings_applied(
+    hass: HomeAssistant, url_path: str, expected: dict[str, Any]
+) -> bool:
+    """Check that the dashboard and its sidebar panel have these settings."""
+    panel = hass.data.get(DATA_PANELS, {}).get(url_path)
+    return (
+        _settings(_dashboards(hass)[url_path].config or {}) == expected
+        and panel is not None
+        and panel.sidebar_title == expected["title"]
+        and (expected["icon"] is None or panel.sidebar_icon == expected["icon"])
+        and panel.show_in_sidebar == expected["show_in_sidebar"]
+        and panel.require_admin == expected["require_admin"]
+    )
+
+
+async def _update(hass: HomeAssistant, args: dict[str, Any]) -> dict[str, Any]:
+    url_path = args[CONF_URL_PATH]
+    updates = {key: args[key] for key in _SETTINGS if key in args}
+    if not updates:
+        raise _DashboardError(f"Give at least one of: {', '.join(_SETTINGS)}.")
+    if "title" in updates and not updates["title"].strip():
+        raise _DashboardError("title cannot be empty.")
+    if updates.get("icon") == "":
+        updates["icon"] = None  # the collection removes the icon
+
+    async with write_lock(hass):
+        dashboard = _storage_dashboard(hass, url_path)
+        collection = _collection(hass)
+        updates = collection.UPDATE_SCHEMA(updates)
+        item = _collection_item(collection, url_path)
+        old = _settings(item)
+        new = {**old, **updates}
+        if new == old:
+            return {"updated": False, "url_path": url_path, **old, "backup": None}
+
+        backup = await _backup_all(hass, url_path, dashboard)
+        problem: str | None = None
+        try:
+            await collection.async_update_item(item["id"], updates)
+        except Exception as err:  # noqa: BLE001 - roll back on any failure
+            problem = f"Updating failed: {err}."
+        else:
+            if not _settings_applied(hass, url_path, new):
+                problem = "The new settings were not applied."
+
+        if problem is not None:
+            try:
+                await collection.async_update_item(item["id"], old)
+                restored = _settings_applied(hass, url_path, old)
+            except Exception as err:  # noqa: BLE001
+                problem += f" Restoring the previous settings failed: {err}."
+                restored = False
+            if restored:
+                problem += " The previous settings were restored."
+            else:
+                problem += (
+                    " The previous settings may not be fully restored. A backup "
+                    f"is at {relative_backup(hass, backup)}."
+                )
+            raise _DashboardError(problem)
+
+    return {
+        "updated": True,
+        "url_path": url_path,
+        **new,
+        "backup": relative_backup(hass, backup),
+    }
+
+
 async def _save(
     hass: HomeAssistant, url_path: str, config_yaml: str, dry_run: bool
 ) -> dict[str, Any]:
@@ -272,28 +377,8 @@ async def _delete(hass: HomeAssistant, url_path: str) -> dict[str, Any]:
     async with write_lock(hass):
         dashboard = _storage_dashboard(hass, url_path)
         collection = _collection(hass)
-        item_id = next(
-            (
-                item["id"]
-                for item in collection.async_items()
-                if item.get(CONF_URL_PATH) == url_path
-            ),
-            None,
-        )
-        if item_id is None:
-            raise _DashboardError(f"No storage-mode dashboard at '{url_path}'.")
-        meta = {
-            key: value
-            for key, value in (dashboard.config or {}).items()
-            if key not in ("id", "mode")
-        }
-        old = await _current(dashboard)
-        backup = await hass.async_add_executor_job(
-            backup_data,
-            hass.config.config_dir,
-            _backup_base(url_path),
-            {"dashboard": meta, "config": old},
-        )
+        item_id = _collection_item(collection, url_path)["id"]
+        backup = await _backup_all(hass, url_path, dashboard)
         await collection.async_delete_item(item_id)
     return {"deleted": True, "url_path": url_path, "backup": relative_backup(hass, backup)}
 
@@ -407,6 +492,43 @@ class CreateDashboardTool(_DashboardTool):
         return await _create(hass, args)
 
 
+class UpdateDashboardTool(_DashboardTool):
+    """Change a storage-mode dashboard's settings."""
+
+    name = "mcp_config_editor__update_dashboard"
+    title = "Update dashboard settings"
+    description = (
+        "Change a storage-mode dashboard's title, icon, sidebar visibility or "
+        "admin-only setting, as Settings → Dashboards does. Settings left out "
+        "stay as they are, and its views are not touched. The previous settings "
+        "are backed up and restored if the update fails. The url_path cannot be "
+        "changed. To change the Overview, pass url_path 'lovelace' (only once "
+        "it is a storage-mode dashboard)."
+    )
+    annotations = ToolAnnotations(
+        read_only=False, destructive=True, idempotent=True, open_world=False
+    )
+    parameters = probatio.Schema(
+        {
+            _URL_PATH: cv.string,
+            probatio.Optional("title", description="New title in the sidebar."): cv.string,
+            probatio.Optional(
+                "icon",
+                description="New mdi icon, e.g. mdi:radio. An empty string removes it.",
+            ): cv.string,
+            probatio.Optional(
+                "show_in_sidebar", description="Show it in the sidebar."
+            ): cv.boolean,
+            probatio.Optional(
+                "require_admin", description="Only administrators can see it."
+            ): cv.boolean,
+        }
+    )
+
+    async def _run(self, hass: HomeAssistant, args: dict[str, Any]) -> dict[str, Any]:
+        return await _update(hass, args)
+
+
 class SaveDashboardConfigTool(_DashboardTool):
     """Replace a storage-mode dashboard's configuration."""
 
@@ -464,6 +586,7 @@ DASHBOARD_TOOLS: tuple[type[_DashboardTool], ...] = (
     ListDashboardsTool,
     GetDashboardConfigTool,
     CreateDashboardTool,
+    UpdateDashboardTool,
     SaveDashboardConfigTool,
     DeleteDashboardTool,
 )
