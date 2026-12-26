@@ -91,10 +91,16 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 | `mcp_config_editor__delete_helper` | Delete a helper. |
 | `mcp_config_editor__list_backups` | List the backups of each file, dashboard and helper, newest first. |
 | `mcp_config_editor__restore_backup` | Put a backup back, including a deleted dashboard or helper. Set `dry_run` to see what would change. |
+| `mcp_config_editor__ma_list_players` | List Music Assistant's players and groups, including disabled ones. |
+| `mcp_config_editor__ma_update_player` | Rename, enable or disable a Music Assistant player. |
+| `mcp_config_editor__ma_save_group` | Create a permanent Music Assistant sync group, or change its name or members. |
+| `mcp_config_editor__ma_delete_group` | Delete a Music Assistant sync group. |
 
 Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus dashboards and helper settings, which the MCP Server doesn't cover at all.
 
 Helper tools work on helpers made in the UI. Ones defined in YAML are listed, but not edited.
+
+The `ma_` tools are only there while Home Assistant's **Music Assistant** integration is connected, and use its connection. Disabling a player removes its entity from Home Assistant, and enabling it brings the same entity back. A deleted group that is restored gets a new id. Provider settings, such as accounts, are out of reach.
 
 Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards defined in YAML files are refused, because they're managed in files. The default Overview can be edited once you've taken control of it (its url is then `lovelace`), but it is never deleted.
 
@@ -113,7 +119,7 @@ Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards
   </tr>
   <tr>
     <td valign="top">💾</td>
-    <td><b>Always backed up.</b> <code>scripts.yaml</code>, <code>automations.yaml</code> or <code>scenes.yaml</code>, or the dashboard's current configuration (and its settings, when those change) or the helper's settings, is copied to <code>/config/mcp_config_editor_backups/</code> before every write. The last 30 copies of each are kept. Ask the AI to list them or put one back; that is backed up too, so it can be undone.</td>
+    <td><b>Always backed up.</b> <code>scripts.yaml</code>, <code>automations.yaml</code> or <code>scenes.yaml</code>, or the dashboard's current configuration (and its settings, when those change) or the helper's or Music Assistant player's settings, is copied to <code>/config/mcp_config_editor_backups/</code> before every write. The last 30 copies of each are kept. Ask the AI to list them or put one back; that is backed up too, so it can be undone.</td>
   </tr>
   <tr>
     <td valign="top">⚛️</td>
@@ -121,7 +127,7 @@ Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards
   </tr>
   <tr>
     <td valign="top">↩️</td>
-    <td><b>Automatic rollback.</b> If the reload fails, or the entity ends up missing or <code>unavailable</code>, the backup goes back and Home Assistant reloads it. A dashboard or helper change that fails is undone the same way.</td>
+    <td><b>Automatic rollback.</b> If the reload fails, or the entity ends up missing or <code>unavailable</code>, the backup goes back and Home Assistant reloads it. A dashboard, helper or Music Assistant change that fails is undone the same way.</td>
   </tr>
   <tr>
     <td valign="top">🙈</td>
@@ -274,7 +280,7 @@ uv pip install --python .venv -r requirements-test.txt
 .venv/bin/python -W ignore tests/e2e_test.py   # ends with "ALL TESTS PASSED"
 ```
 
-There is also a test against a real Music Assistant server with simulated speakers, for planned features; [CLAUDE.md](CLAUDE.md) explains how to run it.
+The Music Assistant tools are tested against a real Music Assistant server with simulated speakers; [CLAUDE.md](CLAUDE.md) explains how to run it.
 
 CI runs the same tests plus `hassfest` and HACS validation. Design notes live in [CLAUDE.md](CLAUDE.md).
 

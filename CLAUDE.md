@@ -22,6 +22,7 @@ This project is **only the integration's code**. Don't use the Home Assistant MC
 - **Config is passed as a YAML string** (`config_yaml`) rather than a nested object, for a simple, robust JSON schema.
 - **Tool names are prefixed `mcp_config_editor__`.** Core warns about unprefixed tools from 2027.3. Each tool sets `integration = DOMAIN`, as required by 2027.10. Tools return `ToolResult`; returning a plain dict is deprecated.
 - **Dashboards (issue #4) go through HA's own lovelace objects**, not files: `hass.data[LOVELACE_DATA].dashboards[url_path]` (`LovelaceStorage.async_save`, which fires `lovelace_updated`) and the `DashboardsCollection` (create/delete, which registers/removes the sidebar panel). HA keeps no reference to the collection except in its websocket commands, so `common.storage_collection` unwraps the `lovelace/dashboards/create` handler to reach it; `dashboards._collection` raises a clear error if that ever changes. Only storage-mode dashboards are edited. YAML-mode ones are refused, and their config is **not returned** by get, because HA loads those files with `!secret` resolved. The Overview (`url_path: lovelace`, present only once it's in storage mode) can be saved but never deleted; the auto-generated default (`None`) is read-only. Saves are normalised through JSON, backed up as YAML (`dashboard_<url_path>-<stamp>.yaml`, reusable as `config_yaml`; deletes and settings changes back up `{dashboard: settings, config}`), verified by reading back, and rolled back by re-saving the old config if anything fails. `update_dashboard` changes title/icon/sidebar/admin through `async_update_item`, checks the dashboard and its frontend panel took the change, and otherwise puts the old settings back. This works for a storage-mode Overview too, because HA 2026.12 keeps it in the collection as `lovelace`. Backup pruning matches the exact `<base>-<stamp>.yaml` pattern so `dashboard_kitchen` never prunes `dashboard_kitchen-radio`.
+- **Music Assistant (issue #12) goes through the client HA's `music_assistant` integration holds** (`entry.runtime_data.mass`), so no extra URL or token. The tools are offered only while exactly that integration is loaded, and refuse to run with more than one server. Kept small on purpose: list, rename, enable/disable, and sync groups. Provider settings and other player settings are neither returned nor accepted. The server saves unusable group members without an error, so `_check_members` repeats its compatibility check first, and every change is read back and undone if it differs. Player ids can hold characters a file name can't, so backups (`ma_player_<id>`, `ma_group_<id>`) keep the real id inside.
 - HA 2026.12 uses **`probatio`** (a voluptuous fork) for schemas. `probatio.Required(..., description=...)` is supported.
 
 ## Layout
@@ -30,16 +31,17 @@ This project is **only the integration's code**. Don't use the Home Assistant MC
   - `config_flow.py`: single confirm step (`single_config_entry: true`)
   - `safety.py`: YAML parsing and webhook check (PyYAML only, testable without HA)
   - `helpers.py`: helper logic and tools (`mcp_config_editor__list_helpers`, `__save_helper`, `__delete_helper`)
+  - `music_assistant.py`: Music Assistant logic and tools (`mcp_config_editor__ma_list_players`, `__ma_update_player`, `__ma_save_group`, `__ma_delete_group`)
   - `common.py`: write lock, backups, collection lookup and admin check, shared by the tool modules
   - `llm.py`: the platform entry point (`async_get_tools`), plus the script/automation/scene logic and tools (`mcp_config_editor__save_config`, `mcp_config_editor__delete_config`) and the backup tools (`mcp_config_editor__list_backups`, `mcp_config_editor__restore_backup`)
   - `dashboards.py`: dashboard logic and tools (`mcp_config_editor__list_dashboards`, `__get_dashboard_config`, `__create_dashboard`, `__update_dashboard`, `__save_dashboard_config`, `__delete_dashboard`)
   - `const.py`, `manifest.json`, `translations/en.json`
 - `tests/test_safety.py`: unit tests for `safety.py`, needs only PyYAML
 - `tests/e2e_test.py`: boots a **real** HA core from a temp config dir and exercises everything
-- `tests/music_assistant/`: a **real Music Assistant server** with two simulated speakers, for issue #12
+- `tests/music_assistant/`: a **real Music Assistant server** with two simulated speakers, for the Music Assistant tools
   - `install_server.py`: installs the pinned server version (`SERVER_VERSION`), or `--latest`, in `.venv-ma`
   - `server.py`: runs it with Music Assistant's own test harness (`music_assistant.testing`) and demo player provider
-  - `e2e_test.py`: connects HA's own `music_assistant` integration to it and changes players and groups
+  - `e2e_test.py`: connects HA's own `music_assistant` integration to it; steps 1–5 check how the server behaves, 6–11 the tools
 
 ## Running the tests
 Needs Python 3.14 and the exact HA version (pinned in `requirements-test.txt`):
@@ -72,7 +74,7 @@ Status (26 Dec 2026): all e2e steps (1–34, plus 5b, 9b, 11b–11c and 19b–19
 
 ## Facts about Music Assistant (server 2.11.2, checked by `tests/music_assistant/e2e_test.py`)
 - HA's account on the server has the **service** role: it may change players and groups (`config.players.write`) but not providers. The server only accepts that account over the app's internal connection, so the test uses another account with the same role.
-- Disabling a player **removes its device and entity from HA**. Enabling it brings back the same entity id; it is `unavailable` for about 5 seconds.
+- Disabling a player **removes its device and entity from HA**. Enabling it brings back the same entity id; it is `unavailable` for about 5 seconds and nothing can be grouped with it for about 7. Its area, custom name and entity id survive.
 - Permanent group members are the group player's `group_members` setting. `players.set_members` only changes the current session.
 - `create_group_player` **silently leaves out** members that are disabled, unavailable or incompatible, so compare what was saved with what was asked for.
 - Simulated speakers can't show whether real ones (such as Sonos with WiiM) can be grouped or play in sync.
@@ -87,5 +89,5 @@ Done in the first commit: renamed from the working name "Claude Builder" (`claud
 1. **Watch the first CI run** and fix anything hassfest or HACS flag. HACS checks for brands, topics and description are ignored until the repo goes public.
 2. **Port the e2e script to pytest** once `pytest-homeassistant-custom-component` supports 2026.12+.
 3. **Before going public:** add repo topics and a description, cut GitHub releases so the Marketplace shows versions (`v0.1.1` done 20 Dec 2026, the first release, with the dashboard tools; `v0.2.0` adds dashboard settings, dry-run diffs, backups and helpers). To release: bump `version` in `manifest.json` via a PR, merge, then create the release on `main` with tag `vX.Y.Z`, and consider submitting a brand icon to home-assistant/brands.
-4. **Possible features** are tracked as GitHub issues (label `enhancement`), not in the README: Music Assistant (#12) and Marketplace (#13) tools; both need a design and security discussion with the owner first. Helpers (#5), dashboards (#4), their settings (#10), the dry-run diff (#7) and listing/restoring backups (#6) are done.
+4. **Possible features** are tracked as GitHub issues (label `enhancement`), not in the README: Marketplace (#13) tools, which need a design and security discussion with the owner first, and a tool to request features (#19). Left out of the Music Assistant tools (#12): provider settings and which protocol a player uses. The owner sees whether tool groups should be configurable as a larger, later question. Helpers (#5), dashboards (#4), their settings (#10), the dry-run diff (#7) and listing/restoring backups (#6) are done.
 5. **First real use once installed on the owner's Green:** "Kitchen Radio 1" and "Kitchen Radio 2" scripts on `media_player.kitchen` (Sonos Play) using the BBC UK HLS streams `http://as-hls-uk-live.akamaized.net/pool_74208725/live/uk/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8` and `.../pool_01505109/live/uk/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8`, plus Jazz FM via a Sonos favourite (direct AAC stream rejected with UPnP 714).
