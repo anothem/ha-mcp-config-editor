@@ -1,10 +1,10 @@
-"""Test Home Assistant's Music Assistant integration against a real server.
+"""Test the Music Assistant tools, and what they build on, against a real server.
 
 Boots a real Home Assistant core and a real Music Assistant server with two
 simulated speakers, connects them through Home Assistant's own music_assistant
 integration, and changes the server's settings through the client that
-integration holds. It pins down the behaviour that tools for Music Assistant
-(issue #12) build on, so a change in either project shows up here.
+integration holds. Steps 1-5 pin down the behaviour that the tools build on, so
+a change in either project shows up here; the later steps test the tools.
 
 Install the server first with install_server.py.
 """
@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import tempfile
 from types import MappingProxyType
@@ -21,7 +22,13 @@ from types import MappingProxyType
 from homeassistant import bootstrap, runner
 from homeassistant.config_entries import SOURCE_USER, ConfigEntry, ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.core import Context
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+    llm,
+)
 
 HERE = Path(__file__).parent
 SERVER_PYTHON = os.environ.get(
@@ -71,6 +78,186 @@ async def wait_for(what, condition):
     return result
 
 
+async def tool_tests(hass, entry, first, second, entity, configs) -> None:
+    mass = entry.runtime_data.mass
+    print("6. the tools are offered to admins while Music Assistant is connected")
+    flow = await hass.config_entries.flow.async_init(
+        "mcp_config_editor", context={"source": SOURCE_USER}
+    )
+    await hass.config_entries.flow.async_configure(flow["flow_id"], {})
+    await hass.async_block_till_done()
+    admin = await hass.auth.async_create_user("Admin", group_ids=["system-admin"])
+
+    async def get_api():
+        return await llm.async_get_api(
+            hass,
+            "homeassistant",
+            llm.LLMContext(
+                platform="mcp_server",
+                context=Context(user_id=admin.id),
+                language="en",
+                assistant="conversation",
+                device_id=None,
+            ),
+        )
+
+    def music_tools(api):
+        return [t.name.split("__")[1] for t in api.tools if "__ma_" in t.name]
+
+    api = await get_api()
+    expected = ["ma_list_players", "ma_update_player", "ma_save_group", "ma_delete_group"]
+    assert music_tools(api) == expected, music_tools(api)
+
+    async def call(tool, error=False, **args):
+        result = await api.async_call_tool(
+            llm.ToolInput(tool_name=f"mcp_config_editor__{tool}", tool_args=args)
+        )
+        print("  ", tool, args, "->", result.data)
+        assert bool(result.error) is error, result.data
+        return result.data["error"] if error else result.data
+
+    async def players():
+        return {p["id"]: p for p in (await call("ma_list_players"))["players"]}
+
+    async def last_backup(kind, player_id):
+        groups = (await call("list_backups"))["backups"]
+        group = next(g for g in groups if g["kind"] == kind and g["id"] == player_id)
+        return group["backups"][0]["backup"]
+
+    # after step 4 this takes about 7 seconds
+    await wait_for("players can sync", lambda: mass.players.get(first).can_group_with)
+    listed = await players()
+    assert set(listed) == {first, second}
+    assert listed[first]["entity_id"] == entity(first) and listed[first]["available"]
+    assert listed[first]["can_group_with"] == [second]
+    default_name = listed[first]["name"]
+
+    print("7. rename a player, go back to the default name, and restore a backup")
+    data = await call("ma_update_player", id=first, name="Kitchen")
+    assert data["saved"] and data["changed"] == ["name"] and data["name"] == "Kitchen"
+    data = await call("ma_update_player", id=first, name="Kitchen")
+    assert not data["saved"] and data["changed"] == []
+    data = await call("ma_update_player", id=first, name=" ")
+    assert data["name"] == default_name and (await configs())[first].name is None
+    backup = await last_backup("music_assistant_player", first)
+    data = await call("restore_backup", backup=backup, dry_run=True)
+    assert not data["restored"] and data["changed"] == ["name"]
+    assert (await configs())[first].name is None
+    data = await call("restore_backup", backup=backup)
+    assert data["restored"] and data["name"] == "Kitchen"
+    await call("ma_update_player", id=first, name="")
+    assert "No Music Assistant player" in await call(
+        "ma_update_player", error=True, id="nope", name="x"
+    )
+    await call("ma_update_player", error=True, id=first)
+
+    print("8. disable and enable a player; its Home Assistant settings survive")
+    area = ar.async_get(hass).async_create("Conservatory")
+    entity_id = entity(second)
+    devices = dr.async_get(hass)
+    devices.async_update_device(
+        devices.async_get_device_by_identifier((DOMAIN, second), entry.entry_id).id,
+        area_id=area.id,
+        name_by_user="Mine",
+    )
+    er.async_get(hass).async_update_entity(entity_id, new_entity_id="media_player.mine")
+    await wait_for("entity renamed", lambda: hass.states.get("media_player.mine"))
+    data = await call("ma_update_player", id=second, enabled=False)
+    assert data["removed_entity_id"] == "media_player.mine" and data["entity_id"] is None
+    assert not hass.states.get("media_player.mine")
+    assert (await players())[second]["enabled"] is False
+    error = await call("ma_save_group", error=True, name="Both", members=[first, second])
+    assert "is disabled" in error
+    data = await call("ma_update_player", id=second, enabled=True)
+    assert data["entity_id"] == "media_player.mine"
+    restored = devices.async_get_device_by_identifier((DOMAIN, second), entry.entry_id)
+    print("   area and name:", restored.area_id, restored.name_by_user)
+    assert (restored.area_id, restored.name_by_user) == (area.id, "Mine")
+    await wait_for("player is available again", lambda: mass.players.get(second).available)
+    await wait_for("players can sync", lambda: mass.players.get(first).can_group_with)
+
+    print("9. bad groups are refused, and nothing is left behind")
+    for members in ([first], [first, first], [first, "nope"]):
+        await call("ma_save_group", error=True, name="Both", members=members)
+    await call("ma_save_group", error=True, members=[first, second])
+    await call("ma_save_group", error=True, name=default_name, members=[first, second])
+    assert "not a Music Assistant sync group" in await call(
+        "ma_save_group", error=True, id=first, name="x"
+    )
+    assert "not a Music Assistant sync group" in await call(
+        "ma_delete_group", error=True, id=first
+    )
+    real = mass.players.create_group_player
+
+    async def leave_one_out(provider, name, members, dynamic=None):
+        return await real(provider, name, members[:1], dynamic)
+
+    mass.players.create_group_player = leave_one_out
+    assert "left out" in await call(
+        "ma_save_group", error=True, name="Both", members=[first, second]
+    )
+    mass.players.create_group_player = real
+    options = mass.players.get(first).can_group_with, mass.players.get(second).can_group_with
+    mass.players.get(first).can_group_with = {"other"}
+    mass.players.get(second).can_group_with = set()
+    assert "can't sync" in await call(
+        "ma_save_group", error=True, name="Both", members=[first, second]
+    )
+    mass.players.get(first).can_group_with, mass.players.get(second).can_group_with = options
+    assert set(await configs()) == {first, second}
+
+    print("10. create, change, delete and restore a group")
+    data = await call("ma_save_group", name="Both", members=[first, second])
+    group = data["id"]
+    assert data["created"] and data["members"] == [first, second] and entity(group)
+    assert (await players())[group]["members"] == [first, second]
+    assert "is a group" in await call(
+        "ma_save_group", error=True, name="Nested", members=[first, group]
+    )
+    error = await call("ma_save_group", error=True, id=group, members=[first, "nope"])
+    data = await call("ma_save_group", id=group, name="Downstairs")
+    assert data["changed"] == ["name"] and data["members"] == [first, second]
+    data = await call("ma_save_group", id=group, members=[second, first])
+    assert not data["saved"]
+
+    # a save that fails is undone
+    save = mass.config.save_player_config
+    calls = []
+
+    async def save_wrong(player_id, values):
+        calls.append(values)
+        return await save(player_id, {"name": "Wrong"} if len(calls) == 1 else values)
+
+    mass.config.save_player_config = save_wrong
+    error = await call("ma_save_group", error=True, id=group, name="Upstairs")
+    assert "previous settings were restored" in error and len(calls) == 2
+    mass.config.save_player_config = save
+    assert (await configs())[group].name == "Downstairs"
+
+    data = await call("ma_delete_group", id=group)
+    assert data["deleted"] and not entity(group) and group not in await configs()
+    backup = await last_backup("music_assistant_group", group)
+    data = await call("restore_backup", backup=backup, dry_run=True)
+    assert not data["restored"] and data["created"]
+    assert set(await configs()) == {first, second}
+    data = await call("restore_backup", backup=backup)
+    assert data["restored"] and data["created"] and data["name"] == "Downstairs"
+    assert data["members"] == [first, second] and data["id"] != group
+    await call("ma_delete_group", id=data["id"])
+    assert set(await configs()) == {first, second}
+
+    print("11. the tools go away when Music Assistant is not connected")
+    old_api = api
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert music_tools(await get_api()) == []
+    api = old_api
+    assert "not connected" in await call("ma_list_players", error=True)
+    assert "not connected" in await call("restore_backup", error=True, backup=backup)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert music_tools(await get_api()) == expected
+
+
 async def main() -> None:
     from music_assistant_models.errors import InsufficientPermissions
 
@@ -79,8 +266,11 @@ async def main() -> None:
         with socket.create_server(("127.0.0.1", 0)) as sock:
             port = sock.getsockname()[1]
         Path(cfg, "configuration.yaml").write_text(
-            "homeassistant:\n  name: Test\n"
+            "homeassistant:\n  name: Test\nllm:\n"
             f"http:\n  server_host: 127.0.0.1\n  server_port: {port}\n"
+        )
+        shutil.copytree(
+            HERE.parents[1] / "custom_components", Path(cfg, "custom_components")
         )
         hass = await bootstrap.async_setup_hass(
             runner.RuntimeConfig(config_dir=cfg, skip_pip=True)
@@ -200,6 +390,8 @@ async def music_assistant_tests(hass, server, refused) -> None:
     else:
         raise AssertionError("an unknown player was accepted")
     assert "no_such_player" not in await configs()
+
+    await tool_tests(hass, entry, first, second, entity, configs)
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     print("   unloaded: ok")

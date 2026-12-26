@@ -58,6 +58,14 @@ from .dashboards import (
     restore_dashboard,
 )
 from .helpers import HELPER_PROMPT, HELPER_TOOLS, helper_for_backup, restore_helper
+from .music_assistant import (
+    MUSIC_PROMPT,
+    MUSIC_TOOLS,
+    describe_music_backup,
+    is_music_backup,
+    music_assistant_loaded,
+    restore_music_backup,
+)
 from .safety import UnsafeConfigError, check_no_public_webhooks, parse_config_yaml
 
 PROMPT = (
@@ -484,6 +492,12 @@ async def _list_backups(hass: HomeAssistant, limit: int) -> dict[str, Any]:
             group = {"kind": "dashboard", "url_path": url_path}
         elif helper := helper_for_backup(base):
             group = {"kind": "helper", "type": helper[0], "id": helper[1]}
+        elif is_music_backup(base):
+            _, path = await hass.async_add_executor_job(
+                find_backup, hass.config.config_dir, backups[0]["backup"]
+            )
+            text = await hass.async_add_executor_job(_read_text, path)
+            group = describe_music_backup(base, text)
         else:
             continue
         result.append({**group, "total": len(backups), "backups": backups[:limit]})
@@ -505,6 +519,8 @@ async def _restore_backup(
         return await restore_dashboard(hass, url_path, text, dry_run)
     if helper := helper_for_backup(base):
         return await restore_helper(hass, *helper, text, dry_run)
+    if is_music_backup(base):
+        return await restore_music_backup(hass, base, text, dry_run)
     raise HomeAssistantError(f"'{name}' is not a backup these tools can restore.")
 
 
@@ -622,7 +638,8 @@ class ListBackupsTool(Tool):
     description = (
         "List the backups made before each change: of scripts.yaml, "
         "automations.yaml and scenes.yaml (the whole file each time) and of "
-        "each dashboard and helper, newest first. A backup holds what was there just "
+        "each dashboard, helper and Music Assistant player or group, newest "
+        "first. A backup holds what was there just "
         "before the change made at that time."
     )
     annotations = ToolAnnotations(
@@ -633,7 +650,8 @@ class ListBackupsTool(Tool):
         {
             probatio.Optional(
                 "limit",
-                description="How many to list per file, dashboard or helper (30 are kept).",
+                description="How many to list per file, dashboard, helper and so on."
+                " 30 are kept.",
                 default=10,
             ): probatio.All(probatio.Coerce(int), probatio.Range(min=1, max=30)),
         }
@@ -658,8 +676,8 @@ class RestoreBackupTool(Tool):
         "automations and scenes this replaces the whole file, so it also undoes "
         "every later change to other entries in it: use dry_run first and tell "
         "the user which entries would be created, changed or removed. For a "
-        "dashboard or helper it restores only that one, and can bring back a "
-        "deleted one. What is there now is backed up first, and is put back if Home "
+        "dashboard, helper or Music Assistant player or group it restores only "
+        "that one, and can bring back a deleted one. What is there now is backed up first, and is put back if Home "
         "Assistant cannot load the restored version."
     )
     annotations = ToolAnnotations(
@@ -701,6 +719,11 @@ def async_get_tools(
         return None
     if not hass.config_entries.async_loaded_entries(DOMAIN):
         return None
+    # Music Assistant's tools are only there while Home Assistant is connected to it.
+    music = music_assistant_loaded(hass)
+    prompts = [PROMPT, DASHBOARD_PROMPT, HELPER_PROMPT, BACKUP_PROMPT]
+    if music:
+        prompts.append(MUSIC_PROMPT)
     return LLMTools(
         tools=[
             SaveConfigTool(),
@@ -709,6 +732,7 @@ def async_get_tools(
             *(t() for t in HELPER_TOOLS),
             ListBackupsTool(),
             RestoreBackupTool(),
+            *(t() for t in (MUSIC_TOOLS if music else ())),
         ],
-        prompt=f"{PROMPT} {DASHBOARD_PROMPT} {HELPER_PROMPT} {BACKUP_PROMPT}",
+        prompt=" ".join(prompts),
     )
