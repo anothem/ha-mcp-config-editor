@@ -36,6 +36,10 @@ This project is **only the integration's code**. Don't use the Home Assistant MC
   - `const.py`, `manifest.json`, `translations/en.json`
 - `tests/test_safety.py`: unit tests for `safety.py`, needs only PyYAML
 - `tests/e2e_test.py`: boots a **real** HA core from a temp config dir and exercises everything
+- `tests/music_assistant/`: a **real Music Assistant server** with two simulated speakers, for issue #12
+  - `install_server.py`: installs the pinned server version (`SERVER_VERSION`), or `--latest`, in `.venv-ma`
+  - `server.py`: runs it with Music Assistant's own test harness (`music_assistant.testing`) and demo player provider
+  - `e2e_test.py`: connects HA's own `music_assistant` integration to it and changes players and groups
 
 ## Running the tests
 Needs Python 3.14 and the exact HA version (pinned in `requirements-test.txt`):
@@ -45,6 +49,14 @@ uv venv --python 3.14 .venv
 uv pip install --python .venv -r requirements-test.txt
 .venv/bin/python -W ignore tests/e2e_test.py   # ends with "ALL TESTS PASSED"
 ```
+The Music Assistant test needs its own server environment (about 1.6 GB):
+```
+uv pip install --python .venv -r requirements-test-ma.txt
+python3 tests/music_assistant/install_server.py
+.venv/bin/python -W ignore tests/music_assistant/e2e_test.py   # ends with "ALL MUSIC ASSISTANT TESTS PASSED"
+```
+It runs in its own workflow (`music-assistant.yml`): the pinned server on every push, and the newest release every week.
+
 CI (`.github/workflows/`) runs the same test plus `hassfest` and HACS validation.
 Tracebacks for `ffmpeg`, `infrared` and `radio_frequency` during boot are unrelated optional components and can be ignored. `pytest-homeassistant-custom-component` had no release for 2026.12 at the time of writing (installing it downgrades HA), hence the bootstrap-based script.
 
@@ -57,6 +69,13 @@ Status (26 Dec 2026): all e2e steps (1–34, plus 5b, 9b, 11b–11c and 19b–19
 - The UI editors write to the same `scripts.yaml` / `automations.yaml` / `scenes.yaml`.
 - **Marketplace page** (checked by rendering it in HA 2026.12.3's real frontend): the subtitle is the GitHub repo description; README parts wrapped in `<!-- ha-marketplace:exclude-start -->` / `<!-- ha-marketplace:exclude-end -->` are hidden there (used for badges, anchor links, the install step and Development); `align="center"` is ignored. The icon comes from `custom_components/mcp_config_editor/brand/icon.png` (+ `icon@2x.png`) once installed; before install only a home-assistant/brands entry would show one. Without a GitHub release it shows a commit hash instead of a version.
 - Rollback is covered by step 6 of `tests/e2e_test.py` (configuration.yaml switched to `script: {}` so the saved script can't load → error, file restored).
+
+## Facts about Music Assistant (server 2.11.2, checked by `tests/music_assistant/e2e_test.py`)
+- HA's account on the server has the **service** role: it may change players and groups (`config.players.write`) but not providers. The server only accepts that account over the app's internal connection, so the test uses another account with the same role.
+- Disabling a player **removes its device and entity from HA**. Enabling it brings back the same entity id; it is `unavailable` for about 5 seconds.
+- Permanent group members are the group player's `group_members` setting. `players.set_members` only changes the current session.
+- `create_group_player` **silently leaves out** members that are disabled, unavailable or incompatible, so compare what was saved with what was asked for.
+- Simulated speakers can't show whether real ones (such as Sonos with WiiM) can be grouped or play in sync.
 
 ## Supported setup
 - Home Assistant 2026.12 or later (`hacs.json`), with the official MCP Server integration exposing the "Home Assistant" tool set and Read-only off.

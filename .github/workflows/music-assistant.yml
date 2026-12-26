@@ -1,0 +1,29 @@
+name: Music Assistant
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+jobs:
+  music-assistant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Set up Python 3.14 and Home Assistant
+        run: |
+          uv python install 3.14
+          uv venv --python 3.14 .venv
+          uv pip install --python .venv -r requirements-test.txt -r requirements-test-ma.txt
+      - name: Install the Music Assistant server
+        # The weekly run uses the newest release, to notice breaking changes early
+        run: python3 tests/music_assistant/install_server.py ${{ github.event_name == 'schedule' && '--latest' || '' }}
+      - name: Test against a real Music Assistant server
+        run: |
+          set -o pipefail
+          .venv/bin/python -W ignore tests/music_assistant/e2e_test.py | tee ma.log
+          grep -q "ALL MUSIC ASSISTANT TESTS PASSED" ma.log

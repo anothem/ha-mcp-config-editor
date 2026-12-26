@@ -274,6 +274,8 @@ uv pip install --python .venv -r requirements-test.txt
 .venv/bin/python -W ignore tests/e2e_test.py   # ends with "ALL TESTS PASSED"
 ```
 
+There is also a test against a real Music Assistant server with simulated speakers, for planned features; [CLAUDE.md](CLAUDE.md) explains how to run it.
+
 CI runs the same tests plus `hassfest` and HACS validation. Design notes live in [CLAUDE.md](CLAUDE.md).
 
 </details>
