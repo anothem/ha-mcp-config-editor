@@ -48,7 +48,7 @@ uv pip install --python .venv -r requirements-test.txt
 CI (`.github/workflows/`) runs the same test plus `hassfest` and HACS validation.
 Tracebacks for `ffmpeg`, `infrared` and `radio_frequency` during boot are unrelated optional components and can be ignored. `pytest-homeassistant-custom-component` had no release for 2026.12 at the time of writing (installing it downgrades HA), hence the bootstrap-based script.
 
-Status (20 Dec 2026): all e2e steps (1–34, plus 5b, 9b, 11b–11c and 19b–19e; 13–20 are dashboards, 21–29 backups, 30–34 helpers) and `tests/test_safety.py` pass. MCP schema rendering was verified with `homeassistant.components.mcp_server.server._format_tool`.
+Status (26 Dec 2026): all e2e steps (1–34, plus 5b, 9b, 11b–11c and 19b–19e; 13–20 are dashboards, 21–29 backups, 30–34 helpers) and `tests/test_safety.py` pass. MCP schema rendering was verified with `homeassistant.components.mcp_server.server._format_tool`.
 
 ## Facts checked against HA 2026.12.3 (for the README)
 - HACS is built in as **Marketplace** since 2026.11 (`homeassistant/components/marketplace`): Settings → Marketplace → Add from link. It still reads `hacs.json`, and rewrites relative README image paths to raw.githubusercontent.com. My link: `marketplace_repository` (`hacs_repository` is the legacy alias).
@@ -67,6 +67,6 @@ Done in the first commit: renamed from the working name "Claude Builder" (`claud
 
 1. **Watch the first CI run** and fix anything hassfest or HACS flag. HACS checks for brands, topics and description are ignored until the repo goes public.
 2. **Port the e2e script to pytest** once `pytest-homeassistant-custom-component` supports 2026.12+.
-3. **Before going public:** add repo topics and a description, cut GitHub releases so the Marketplace shows versions (`v0.1.1` done 20 Dec 2026, the first release, with the dashboard tools; `v0.2.0` when the owner says it's ready). To release: bump `version` in `manifest.json` via a PR, merge, then create the release on `main` with tag `vX.Y.Z`, and consider submitting a brand icon to home-assistant/brands.
+3. **Before going public:** add repo topics and a description, cut GitHub releases so the Marketplace shows versions (`v0.1.1` done 20 Dec 2026, the first release, with the dashboard tools; `v0.2.0` adds dashboard settings, dry-run diffs, backups and helpers). To release: bump `version` in `manifest.json` via a PR, merge, then create the release on `main` with tag `vX.Y.Z`, and consider submitting a brand icon to home-assistant/brands.
 4. **Possible features** are tracked as GitHub issues (label `enhancement`), not in the README: Music Assistant (#12) and Marketplace (#13) tools; both need a design and security discussion with the owner first. Helpers (#5), dashboards (#4), their settings (#10), the dry-run diff (#7) and listing/restoring backups (#6) are done.
 5. **First real use once installed on the owner's Green:** "Kitchen Radio 1" and "Kitchen Radio 2" scripts on `media_player.kitchen` (Sonos Play) using the BBC UK HLS streams `http://as-hls-uk-live.akamaized.net/pool_74208725/live/uk/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8` and `.../pool_01505109/live/uk/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8`, plus Jazz FM via a Sonos favourite (direct AAC stream rejected with UPnP 714).
