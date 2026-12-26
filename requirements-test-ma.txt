@@ -1,0 +1,10 @@
+# Extra packages for tests/music_assistant/e2e_test.py, next to requirements-test.txt.
+# The versions are from the manifests of these integrations in homeassistant/components.
+# music_assistant
+music-assistant-client==1.8.1
+# hassio, which music_assistant imports
+aiohasupervisor==0.11.0
+# tts, which music_assistant imports
+mutagen==1.48.1
+# ffmpeg, which tts needs
+ha-ffmpeg==3.2.2
