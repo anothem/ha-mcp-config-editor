@@ -95,6 +95,8 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 | `mcp_config_editor__ma_update_player` | Rename, enable or disable a Music Assistant player. |
 | `mcp_config_editor__ma_save_group` | Create a permanent Music Assistant sync group, or change its name or members. |
 | `mcp_config_editor__ma_delete_group` | Delete a Music Assistant sync group. |
+| `mcp_config_editor__marketplace_search` | Search the Marketplace for community integrations, dashboard cards, themes and templates. You get a link to install one yourself. |
+| `mcp_config_editor__marketplace_check_code` | Check a community integration's code for warning signs before you install it. |
 | `mcp_config_editor__request_feature` | When none of the tools can do what you want, prepare a feature request for you to review and submit. |
 
 Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus dashboards and helper settings, which the MCP Server doesn't cover at all.
@@ -102,6 +104,8 @@ Your assistant keeps using the MCP Server's own tools to **read** scripts, autom
 Helper tools work on helpers made in the UI. Ones defined in YAML are listed, but not edited.
 
 The `ma_` tools are only there while Home Assistant's **Music Assistant** integration is connected, and use its connection. Disabling a player removes its entity from Home Assistant, and enabling it brings the same entity back. A deleted group that is restored gets a new id. Provider settings, such as accounts, are out of reach.
+
+The `marketplace_` tools are only there while Home Assistant's **Marketplace** is running. They never install anything; [using it safely](#-using-it-safely) explains why.
 
 Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards defined in YAML files are refused, because they're managed in files. The default Overview can be edited once you've taken control of it (its url is then `lovelace`), but it is never deleted.
 
@@ -139,10 +143,30 @@ Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards
     <td><b>No public webhooks.</b> Webhook triggers with <code>local_only: false</code> are refused, in automations and in scripts' <code>wait_for_trigger</code>, so the AI can't create an internet-reachable URL whose id is the only credential.</td>
   </tr>
   <tr>
+    <td valign="top">🛍️</td>
+    <td><b>Nothing gets installed for you.</b> A community integration is code with full access to Home Assistant, so there is no install tool: only you can press <b>Install</b>. While this integration is running, each integration the Marketplace installs or updates is also checked automatically, and you get a notice in <b>Settings → Repairs</b> if something stands out, even if the AI doesn't mention it.</td>
+  </tr>
+  <tr>
     <td valign="top">🔌</td>
     <td><b>Off switch.</b> The tools exist only while the integration is loaded. Disable or remove it and they disappear.</td>
   </tr>
 </table>
+
+<br>
+
+## 🧠 Using it safely
+
+An AI assistant can be tricked by text it reads. A web page, an email or an integration's description can contain hidden instructions, and no assistant spots all of them. This is called **prompt injection**. The protections above work with every assistant, but some choices are yours:
+
+- **Let your AI app ask first.** Keep approval on for every tool that changes something. Every tool here is labelled as read-only or not, but apps use those labels differently.
+- **Keep other content out.** Don't let the assistant browse the web or read your email in the same chat that controls your home.
+- **Only want to ask questions?** Turn on **Read-only** in the MCP Server's options. It covers its main address (`/api/mcp`); each tool set also has its own address, which ignores this option.
+- **Before you install** something from the Marketplace, compare the name and author on its page with what you expected.
+- **Type passwords into Home Assistant**, not into the chat.
+
+**What the code check can't do.** It looks for plain warning signs, such as running system commands or reading login files, and lists the servers the code names. It never proves that code is safe: hidden behaviour can slip through, it doesn't look inside the extra packages an integration installs, and it doesn't check dashboard cards, themes or templates. A warning isn't proof of harm either, as many good integrations have a reason for what they do.
+
+**What this integration can't limit.** Home Assistant's own AI tools are powerful too. They can run almost any action, including updating a community integration you already have.
 
 <br>
 
@@ -196,6 +220,8 @@ Home Assistant doesn't tell connected clients that new tools exist, so reconnect
 > 🧪 *"Dry-run this automation and tell me what's wrong with it."*
 
 > 🧹 *"Delete the old Christmas lights automations."*
+
+> 🛍️ *"Is there an integration for Octopus Energy? Check its code before you recommend it."*
 
 <br>
 
@@ -279,6 +305,7 @@ uv python install 3.14
 uv venv --python 3.14 .venv
 uv pip install --python .venv -r requirements-test.txt
 .venv/bin/python -W ignore tests/e2e_test.py   # ends with "ALL TESTS PASSED"
+.venv/bin/python -W ignore tests/marketplace_test.py   # ends with "ALL MARKETPLACE TESTS PASSED"
 ```
 
 The Music Assistant tools are tested against a real Music Assistant server with simulated speakers; [CLAUDE.md](CLAUDE.md) explains how to run it.

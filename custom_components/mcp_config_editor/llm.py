@@ -59,6 +59,7 @@ from .dashboards import (
 )
 from .feedback import RequestFeatureTool
 from .helpers import HELPER_PROMPT, HELPER_TOOLS, helper_for_backup, restore_helper
+from .marketplace import MARKETPLACE_PROMPT, MARKETPLACE_TOOLS, marketplace_loaded
 from .music_assistant import (
     MUSIC_PROMPT,
     MUSIC_TOOLS,
@@ -725,9 +726,12 @@ def async_get_tools(
         return None
     # Music Assistant's tools are only there while Home Assistant is connected to it.
     music = music_assistant_loaded(hass)
+    marketplace = marketplace_loaded(hass)
     prompts = [PROMPT, DASHBOARD_PROMPT, HELPER_PROMPT, BACKUP_PROMPT]
     if music:
         prompts.append(MUSIC_PROMPT)
+    if marketplace:
+        prompts.append(MARKETPLACE_PROMPT)
     return LLMTools(
         tools=[
             SaveConfigTool(),
@@ -737,6 +741,7 @@ def async_get_tools(
             ListBackupsTool(),
             RestoreBackupTool(),
             *(t() for t in (MUSIC_TOOLS if music else ())),
+            *(t() for t in (MARKETPLACE_TOOLS if marketplace else ())),
             RequestFeatureTool(),
         ],
         prompt=" ".join(prompts),

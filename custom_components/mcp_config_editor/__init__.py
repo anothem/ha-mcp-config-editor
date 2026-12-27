@@ -12,12 +12,20 @@ loaded, so removing or disabling the integration removes the tools.
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+from .marketplace import async_remove_notices, async_watch_installs
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up MCP Config Editor from a config entry."""
+    async_watch_installs(hass, entry)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove the notices, nothing would update them any more."""
+    async_remove_notices(hass)

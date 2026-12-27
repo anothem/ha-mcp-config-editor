@@ -10,6 +10,8 @@ hass-nabucasa==2.9.1
 openai==3.26.0
 pymicro-vad==1.0.1
 pyspeex-noise==1.0.2
+# The Marketplace, for tests/marketplace_test.py
+aiogithubapi==26.0.0
 # MCP Server integration, used to check how the tools are presented
 mcp==2.3.0
 aiohttp_sse==2.2.0

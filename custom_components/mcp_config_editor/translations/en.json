@@ -9,5 +9,11 @@
     "abort": {
       "single_instance_allowed": "MCP Config Editor is already set up."
     }
+  },
+  "issues": {
+    "code_check": {
+      "title": "Check the code of {repository}",
+      "description": "An automatic check of the community integration **{repository}**, as it is installed now, found something worth knowing:\n\n{findings}\n\nThis doesn't mean it is harmful: many integrations have a good reason for it. If you didn't expect it, ask its author, or remove the integration from the Marketplace.\n\nIf you're happy with it, ignore this notice. It comes back only if an update adds a different kind of finding."
+    }
   }
 }
