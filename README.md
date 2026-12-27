@@ -95,6 +95,7 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 | `mcp_config_editor__ma_update_player` | Rename, enable or disable a Music Assistant player. |
 | `mcp_config_editor__ma_save_group` | Create a permanent Music Assistant sync group, or change its name or members. |
 | `mcp_config_editor__ma_delete_group` | Delete a Music Assistant sync group. |
+| `mcp_config_editor__request_feature` | When none of the tools can do what you want, prepare a feature request for you to review and submit. |
 
 Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus dashboards and helper settings, which the MCP Server doesn't cover at all.
 
@@ -260,7 +261,7 @@ No. The tools are only offered in the admin-only "Home Assistant" tool set, neve
 
 ## 💡 Ideas and feedback
 
-Planned features and ideas are tracked as [GitHub issues](https://github.com/anothem/ha-mcp-config-editor/issues?q=is%3Aissue+is%3Aopen+label%3Aenhancement). Suggestions welcome: [open an issue](https://github.com/anothem/ha-mcp-config-editor/issues/new).
+Planned features and ideas are tracked as [GitHub issues](https://github.com/anothem/ha-mcp-config-editor/issues?q=is%3Aissue+is%3Aopen+label%3Aenhancement). Suggestions welcome: ask your assistant to prepare a feature request, which gives you a filled-in form to review and submit with your own GitHub account, or [open an issue](https://github.com/anothem/ha-mcp-config-editor/issues/new).
 
 <!-- ha-marketplace:exclude-start -->
 <br>
