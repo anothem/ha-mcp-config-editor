@@ -14,6 +14,10 @@
     "code_check": {
       "title": "Check the code of {repository}",
       "description": "An automatic check of the community integration **{repository}**, as it is installed now, found something worth knowing:\n\n{findings}\n\nThis doesn't mean it is harmful: many integrations have a good reason for it. If you didn't expect it, ask its author, or remove the integration from the Marketplace.\n\nIf you're happy with it, ignore this notice. It comes back only if an update adds a different kind of finding."
+    },
+    "code_changed": {
+      "title": "{repository} isn't the code that was checked",
+      "description": "The code of the community integration **{repository}** was checked before you installed it, but what got installed is different, although it has the same version number. These files differ:\n\n{findings}\n\nIts author may have corrected a release, or someone may have changed it on purpose. **Don't set it up yet.** The safest choice is to remove it from the Marketplace and ask its author what changed.\n\nIf it was already set up before this update, its new code runs after the next restart of Home Assistant.\n\nIf you know why it differs, ignore this notice."
     }
   }
 }

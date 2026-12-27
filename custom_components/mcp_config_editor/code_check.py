@@ -97,6 +97,44 @@ def clean_path(path: str) -> str:
     return re.sub(r"[^A-Za-z0-9._/-]", "?", path)[:100]
 
 
+def is_code(path: str) -> bool:
+    """Return if a file can hold code, or says which packages to install."""
+    path = path.lower()
+    return path == "manifest.json" or path.endswith(
+        (".py", ".pyw", ".js", ".mjs", *_PROGRAMS)
+    )
+
+
+def compare(
+    checked: dict[str, str],
+    installed: dict[str, str],
+    *,
+    kept: str | None = None,
+    in_use: bool = False,
+) -> list[str]:
+    """Return the files that aren't what was checked, by their hashes.
+
+    Data files in the folder the Marketplace keeps across updates can differ. An
+    integration in use can also have added data files and Python's own cache.
+    """
+    kept_prefix = f"{kept.strip('/')}/" if kept and kept.strip("/") else None
+
+    def expected(path: str) -> bool:
+        if in_use and "__pycache__" in path.split("/"):
+            return True
+        if is_code(path):
+            return False
+        return bool(kept_prefix and path.startswith(kept_prefix)) or (
+            in_use and path not in checked
+        )
+
+    return [
+        path
+        for path in sorted(checked.keys() | installed.keys())
+        if checked.get(path) != installed.get(path) and not expected(path)
+    ]
+
+
 def _dotted(node: ast.AST, names: dict[str, str]) -> str | None:
     """Return the full name of what an expression refers to, if it is a name."""
     parts: list[str] = []

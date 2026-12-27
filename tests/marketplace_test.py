@@ -74,6 +74,7 @@ CATALOG = {
     "103": entry("someone/zip-thing", "zip_thing", 5, "Zip", last_version="v1.0.0"),
     "104": entry("someone/commit-thing", "commit_thing", 6, "Commit", last_commit="abc1234"),
     "105": entry("someone/missing-thing", "missing_thing", 7, "Missing", last_version="v1.0.0"),
+    "107": entry("someone/kept-thing", "kept_thing", 4, "Kept", last_version="v1.0.0"),
     "106": entry("someone/sun-replacement", "sun", 8, "Replaces sun", last_version="v1.0.0"),
 }
 
@@ -258,6 +259,8 @@ async def main() -> None:
         octopus.data.last_version = version
         await install("Good/HomeAssistant-OctopusEnergy")
         (now, issue), = ((i, v) for i, v in notices().items() if i.startswith("code_check_101_"))
+        # The code of v1.0.0 was checked, these are other versions
+        assert not [i for i in notices() if i.startswith("code_changed_")]
         assert (now == octopus_notice) is same and (issue.dismissed_version is not None) is same, (version, now)
 
     print("8. uninstalling removes the notice of that integration only")
@@ -265,7 +268,79 @@ async def main() -> None:
     await hass.async_block_till_done(wait_background_tasks=True)
     assert [i[:15] for i in notices()] == ["code_check_101_"], notices()
 
-    print("9. removed from the catalog, no Marketplace, no integration")
+    print("   code that is too big to check is reported")
+    big = integration("commit_thing", CLEAN + "#" * 4_000_000, "")
+    publish("someone/commit-thing", "abc1234", big, commit=True, hacs={"content_in_root": True})
+    assert {"too_large", "changed_since_check"} == set(codes(await call(CHECK, repository="someone/commit-thing")))
+
+    print("9. the installed code is compared with the code that was checked")
+    thing = manager.repositories.get_by_full_name("someone/kept-thing")
+    kept = {"persistent_directory": "data"}
+
+    def release(version, code=CLEAN, saved="1", extra=None):
+        files = integration("kept_thing", code, "custom_components/kept_thing/", version[1:])
+        files["custom_components/kept_thing/data/saved.json"] = saved
+        # Too big to check as code, but it is no code, and it is compared
+        files["custom_components/kept_thing/big.txt"] = "x" * 4_000_000 + version[-1]
+        publish("someone/kept-thing", version, files | (extra or {}), hacs=kept)
+        thing.data.last_version = version
+
+    def changed():
+        return [v for i, v in notices().items() if i.startswith("code_changed_")]
+
+    async def installed():
+        return (await call(CHECK, repository="someone/kept-thing", installed=True)).data
+
+    release("v1.0.0")
+    await install("someone/kept-thing")
+    assert (await installed())["compared_with_check"] == {"result": "not_checked_before"}
+    assert codes(await call(CHECK, repository="someone/kept-thing")) == []
+    assert (await installed())["compared_with_check"] == {"result": "same"}
+    path = os.path.join(cfg, "custom_components/kept_thing/data/saved.json")
+
+    def write(text):
+        with open(path, "w") as file:
+            file.write(text)
+
+    await hass.async_add_executor_job(write, "the user's own data")
+    release("v1.1.0")
+    assert codes(await call(CHECK, repository="someone/kept-thing")) == []
+    assert (await installed())["compared_with_check"] == {"result": "other_version_checked"}
+    await install("someone/kept-thing")
+    assert await hass.async_add_executor_job(lambda: open(path).read()) == "the user's own data"
+    assert (await installed())["compared_with_check"] == {"result": "same"} and not changed()
+
+    print("10. other code behind the version that was checked")
+    release("v1.2.0")
+    assert codes(await call(CHECK, repository="someone/kept-thing")) == []
+    cache = "custom_components/kept_thing/__pycache__/__init__.cpython-314.pyc"
+    release("v1.2.0", CLEAN + "\nX = 1\n", extra={cache: "x"})
+    await install("someone/kept-thing")
+    (issue,) = changed()
+    assert issue.severity == "error" and not issue.is_fixable and issue.is_persistent
+    listed = issue.translation_placeholders["findings"]
+    assert listed == "- `__init__.py`\n- `__pycache__/__init__.cpython-314.pyc`", listed
+    strings = await async_get_translations(hass, "en", "issues", ["mcp_config_editor"])
+    for key in ("title", "description"):
+        strings[f"component.mcp_config_editor.issues.code_changed.{key}"].format(**issue.translation_placeholders)
+    r = await installed()
+    assert r["compared_with_check"]["result"] == "different" and r["compared_with_check"]["places"] == ["__init__.py"], r
+    assert "isn't the code that was checked" in r["conclusion"] and r["warnings"] == [], r
+    print("   checking it again says so, every time")
+    for _ in range(2):
+        assert "changed_since_check" in codes(await call(CHECK, repository="someone/kept-thing"))
+    print("   the checks survive a restart, and a matching install clears the notice")
+    hass.data.pop("mcp_config_editor.checked_code")
+    release("v1.2.0")
+    await install("someone/kept-thing")
+    assert changed(), "the last check saw the changed code"
+    assert "changed_since_check" in codes(await call(CHECK, repository="someone/kept-thing"))
+    await install("someone/kept-thing")
+    assert not changed()
+    (issue,) = (v for i, v in notices().items() if i.startswith("code_check_107_"))
+    assert "isn't the same as when it was checked" in issue.translation_placeholders["findings"], issue
+
+    print("11. removed from the catalog, no Marketplace, no integration")
     manager.repositories.removed_repository("someone/zip-thing")
     assert (await call(SEARCH, query="zip")).data["results"] == []
     assert (await call(CHECK, repository="someone/zip-thing")).error
@@ -276,6 +351,8 @@ async def main() -> None:
     await hass.config_entries.async_remove(ours.entry_id)
     await hass.async_block_till_done()
     assert notices() == {}
+    checks = os.path.join(cfg, ".storage/mcp_config_editor.checked_code")
+    assert not await hass.async_add_executor_job(os.path.exists, checks)
     print("ALL MARKETPLACE TESTS PASSED")
     await hass.async_stop(force=True)
 

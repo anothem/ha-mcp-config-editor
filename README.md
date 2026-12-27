@@ -96,7 +96,7 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 | `mcp_config_editor__ma_save_group` | Create a permanent Music Assistant sync group, or change its name or members. |
 | `mcp_config_editor__ma_delete_group` | Delete a Music Assistant sync group. |
 | `mcp_config_editor__marketplace_search` | Search the Marketplace for community integrations, dashboard cards, themes and templates. You get a link to install one yourself. |
-| `mcp_config_editor__marketplace_check_code` | Check a community integration's code for warning signs before you install it. |
+| `mcp_config_editor__marketplace_check_code` | Check a community integration's code for warning signs before you install it, and afterwards whether what got installed is the code that was checked. |
 | `mcp_config_editor__request_feature` | When none of the tools can do what you want, prepare a feature request for you to review and submit. |
 
 Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus dashboards and helper settings, which the MCP Server doesn't cover at all.
@@ -144,7 +144,7 @@ Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards
   </tr>
   <tr>
     <td valign="top">🛍️</td>
-    <td><b>Nothing gets installed for you.</b> A community integration is code with full access to Home Assistant, so there is no install tool: only you can press <b>Install</b>. While this integration is running, each integration the Marketplace installs or updates is also checked automatically, and you get a notice in <b>Settings → Repairs</b> if something stands out, even if the AI doesn't mention it.</td>
+    <td><b>Nothing gets installed for you.</b> A community integration is code with full access to Home Assistant, so there is no install tool: only you can press <b>Install</b>. While this integration is running, each integration the Marketplace installs or updates is also checked automatically, and you get a notice in <b>Settings → Repairs</b> if something stands out, even if the AI doesn't mention it. If its code was checked beforehand, you're also told when what got installed is different, because an author can change the code behind a version number.</td>
   </tr>
   <tr>
     <td valign="top">🔌</td>
@@ -162,6 +162,7 @@ An AI assistant can be tricked by text it reads. A web page, an email or an inte
 - **Keep other content out.** Don't let the assistant browse the web or read your email in the same chat that controls your home.
 - **Only want to ask questions?** Turn on **Read-only** in the MCP Server's options. It covers its main address (`/api/mcp`); each tool set also has its own address, which ignores this option.
 - **Before you install** something from the Marketplace, compare the name and author on its page with what you expected.
+- **After you install** it, look in **Settings → Repairs** before you set it up. A new integration's code usually first runs when setup starts.
 - **Type passwords into Home Assistant**, not into the chat.
 
 **What the code check can't do.** It looks for plain warning signs, such as running system commands or reading login files, and lists the servers the code names. It never proves that code is safe: hidden behaviour can slip through, it doesn't look inside the extra packages an integration installs, and it doesn't check dashboard cards, themes or templates. A warning isn't proof of harm either, as many good integrations have a reason for what they do.

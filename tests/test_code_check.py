@@ -115,6 +115,30 @@ def test_lists_are_bounded() -> None:
     assert len(report["servers"]) == 40 and report["more_servers"] == 60
 
 
+def test_compare_installed_with_checked() -> None:
+    checked = {"__init__.py": "a", "manifest.json": "m", "data/x.json": "1", "data/lib.py": "p", "icon.png": "i"}
+    same = dict(checked)
+
+    def diff(change: dict, **options) -> list[str]:
+        new = {k: v for k, v in (same | change).items() if v is not None}
+        return code_check.compare(checked, new, **options)
+
+    assert diff({}) == []
+    assert diff({"__init__.py": "x", "new.py": "x", "icon.png": None}) == ["__init__.py", "icon.png", "new.py"]
+    # Only data in the kept folder may differ, never code
+    assert diff({"data/x.json": "x", "data/new.db": "x"}, kept="data") == []
+    assert diff({"data/lib.py": "x", "data/evil.so": "x"}, kept="/data/") == ["data/evil.so", "data/lib.py"]
+    assert diff({"data/x.json": "x", "database.json": "x"}) == ["data/x.json", "database.json"]
+    assert diff({"database.json": "x"}, kept="data") == ["database.json"]
+    for nothing in ("", "/", None):
+        assert diff({"icon.png": "x"}, kept=nothing) == ["icon.png"]
+    # Once in use, an integration can have saved data, but not have new code
+    cache = "__pycache__/__init__.cpython-314.pyc"
+    assert diff({cache: "x"}) == [cache]
+    assert diff({cache: "x", "saved.json": "x"}, in_use=True) == []
+    assert diff({"new.py": "x", "manifest.json": "x", "icon.png": "x"}, in_use=True) == ["icon.png", "manifest.json", "new.py"]
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if name.startswith("test_"):

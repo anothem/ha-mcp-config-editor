@@ -12,7 +12,7 @@ loaded, so removing or disabling the integration removes the tools.
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .marketplace import async_remove_notices, async_watch_installs
+from .marketplace import async_forget, async_watch_installs
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -27,5 +27,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Remove the notices, nothing would update them any more."""
-    async_remove_notices(hass)
+    """Remove the notices and stored checks, nothing would update them any more."""
+    await async_forget(hass)
