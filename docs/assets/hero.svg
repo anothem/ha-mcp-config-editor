@@ -64,8 +64,8 @@
     <text x="70" y="262" font-size="80" font-weight="800" letter-spacing="-2" fill="#FFFFFF">MCP Config</text>
     <text x="70" y="350" font-size="80" font-weight="800" letter-spacing="-2" fill="url(#brand)">Editor</text>
 
-    <text x="72" y="412" font-size="26" fill="#B4BFDA">Let your AI build scripts, automations</text>
-    <text x="72" y="446" font-size="26" fill="#B4BFDA">and scenes. Safely.</text>
+    <text x="72" y="412" font-size="26" fill="#B4BFDA">Let your AI build scripts, automations,</text>
+    <text x="72" y="446" font-size="26" fill="#B4BFDA">dashboards and more. Safely.</text>
 
     <!-- chips -->
     <g font-size="16" font-weight="600" fill="#DDE6FA">

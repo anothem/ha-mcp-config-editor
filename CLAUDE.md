@@ -8,6 +8,18 @@ It works by providing an `llm.py` **LLM tools platform**. The built-in `llm` int
 ## Scope of this project
 This project is **only the integration's code**. Don't use the Home Assistant MCP tools (or anything else) to read or change the owner's own Home Assistant from here, not even to check an install or update. The owner keeps their own setup in a separate project. Test against the throwaway HA core that `tests/e2e_test.py` boots.
 
+## Rule: user-visible docs are part of every feature
+A feature isn't done until everything users see describes it, **in the same PR as the code**. The same goes for changed or removed behaviour. Go through all of these, and say in the PR what you updated or why nothing was needed:
+1. **`README.md`** (the GitHub page *and* the Marketplace page): the intro, the feature cards, the tool table and the notes under it, "Safe by design", "Using it safely", "Things to ask" and the FAQ. Adding a row to the tool table is not enough.
+2. **Images** in `docs/assets/` (`hero.svg`, `how-it-works.svg`, `safety.svg`), with their `<desc>` and the alt text in the README. Render them and look: text can overflow.
+3. **The setup dialog** in `translations/en.json`.
+4. **The GitHub repo description**, which is the Marketplace subtitle. It's a repo setting, not a file, so suggest new wording to the owner.
+5. **Release notes**, when releasing.
+
+`tests/test_docs.py` (in CI) fails if a tool is missing from the table, or a tool module isn't covered by the intro and cards, the examples, the diagram and the setup dialog. A new tool module needs a line in its `TOPICS`. It can't judge whether the text is right or complete, so still read it through.
+
+**The Marketplace shows the README of the latest release** (or of the installed version), not of `main`. So merge the docs before tagging a release, and a docs fix only reaches the Marketplace with the next release.
+
 ## Design decisions (and why)
 - **Not a separate MCP server.** The unofficial `ha-mcp` app was rejected because, via Nabu Casa, its webhook URL is the only credential. This integration adds no endpoint, URL or token.
 - **Tools offered only for `api_id == "homeassistant"`.** That API has `requires_admin=True` in core. Each tool also re-checks `user.is_admin` as defence in depth. Never offered to the `assist` API.
@@ -45,6 +57,7 @@ This project is **only the integration's code**. Don't use the Home Assistant MC
   - `const.py`, `manifest.json`, `translations/en.json`
 - `tests/test_safety.py`: unit tests for `safety.py`, needs only PyYAML
 - `tests/test_code_check.py`: unit tests for `code_check.py`, needs only Python 3.14
+- `tests/test_docs.py`: checks that the README, diagram and setup dialog cover every tool, needs only Python
 - `tests/marketplace_test.py`: runs HA's real Marketplace against a catalog and repositories served locally (it replaces the default download profile), and installs for real
 - `tests/e2e_test.py`: boots a **real** HA core from a temp config dir and exercises everything
 - `tests/music_assistant/`: a **real Music Assistant server** with two simulated speakers, for the Music Assistant tools
@@ -72,7 +85,7 @@ It runs in its own workflow (`music-assistant.yml`): the pinned server on every 
 CI (`.github/workflows/`) runs the same test plus `hassfest` and HACS validation.
 Tracebacks for `ffmpeg`, `infrared` and `radio_frequency` during boot are unrelated optional components and can be ignored. `pytest-homeassistant-custom-component` had no release for 2026.12 at the time of writing (installing it downgrades HA), hence the bootstrap-based script.
 
-Status (27 Dec 2026): all e2e steps (1–35, plus 5b, 9b, 11b–11c and 19b–19e; 13–20 are dashboards, 21–29 backups, 30–34 helpers, 35 feature requests), all Music Assistant steps (1–11), all Marketplace steps (1–11), `tests/test_safety.py` and `tests/test_code_check.py` pass. MCP schema rendering was verified with `homeassistant.components.mcp_server.server._format_tool`.
+Status (27 Dec 2026): all e2e steps (1–35, plus 5b, 9b, 11b–11c and 19b–19e; 13–20 are dashboards, 21–29 backups, 30–34 helpers, 35 feature requests), all Music Assistant steps (1–11), all Marketplace steps (1–11), `tests/test_safety.py`, `tests/test_code_check.py` and `tests/test_docs.py` pass. MCP schema rendering was verified with `homeassistant.components.mcp_server.server._format_tool`.
 
 ## Facts checked against HA 2026.12.3 (for the README)
 - HACS is built in as **Marketplace** since 2026.11 (`homeassistant/components/marketplace`): Settings → Marketplace → Add from link. It still reads `hacs.json`, and rewrites relative README image paths to raw.githubusercontent.com. My link: `marketplace_repository` (`hacs_repository` is the legacy alias).
@@ -98,6 +111,6 @@ Done in the first commit: renamed from the working name "Claude Builder" (`claud
 
 1. **Watch the first CI run** and fix anything hassfest or HACS flag. HACS checks for brands, topics and description are ignored until the repo goes public.
 2. **Port the e2e script to pytest** once `pytest-homeassistant-custom-component` supports 2026.12+.
-3. **Before going public:** add repo topics and a description, cut GitHub releases so the Marketplace shows versions (`v0.1.1` done 20 Dec 2026, the first release, with the dashboard tools; `v0.2.0` adds dashboard settings, dry-run diffs, backups and helpers; `v0.3.0` adds the Music Assistant tools; `v0.4.0` adds Marketplace search, the code check and feature requests). To release: bump `version` in `manifest.json` via a PR, merge, then create the release on `main` with tag `vX.Y.Z`, and consider submitting a brand icon to home-assistant/brands.
+3. **Before going public:** add repo topics and a description, cut GitHub releases so the Marketplace shows versions (`v0.1.1` done 20 Dec 2026, the first release, with the dashboard tools; `v0.2.0` adds dashboard settings, dry-run diffs, backups and helpers; `v0.3.0` adds the Music Assistant tools; `v0.4.0` adds Marketplace search, the code check and feature requests). To release: check the docs rule above, bump `version` in `manifest.json` via a PR, merge, then create the release on `main` with tag `vX.Y.Z`, and consider submitting a brand icon to home-assistant/brands.
 4. **Possible features** are tracked as GitHub issues (label `enhancement`), not in the README: the next Marketplace steps (#13), agreed with the owner: turning tool groups on and off with a lock in `configuration.yaml` (an assistant can change options through core's flow tools); an AI review of the code is a maybe. Sound file tools (#23) need a design and security discussion with the owner first. Left out of the Music Assistant tools (#12): provider settings and which protocol a player uses. The owner sees whether tool groups should be configurable as a larger, later question. The feature request tool (#19), helpers (#5), dashboards (#4), their settings (#10), the dry-run diff (#7) and listing/restoring backups (#6) are done.
 5. **First real use once installed on the owner's Green:** "Kitchen Radio 1" and "Kitchen Radio 2" scripts on `media_player.kitchen` (Sonos Play) using the BBC UK HLS streams `http://as-hls-uk-live.akamaized.net/pool_74208725/live/uk/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8` and `.../pool_01505109/live/uk/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8`, plus Jazz FM via a Sonos favourite (direct AAC stream rejected with UPnP 714).

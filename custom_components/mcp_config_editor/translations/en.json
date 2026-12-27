@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "MCP Config Editor",
-        "description": "Adds tools to the admin-only \"Home Assistant\" AI tool set so that an AI agent connected through the Model Context Protocol Server can create, update and delete scripts, automations and scenes. Every change is validated first and the previous file is backed up to /config/mcp_config_editor_backups."
+        "description": "Adds tools to the admin-only \"Home Assistant\" AI tool set so that an AI agent connected through the Model Context Protocol Server can create, update and delete scripts, automations, scenes, dashboards and helpers, and restore backups of them. It can also manage Music Assistant players and groups, and search the Marketplace and check an integration's code, but never install anything. Changes are checked first, and the previous version is backed up to /config/mcp_config_editor_backups."
       }
     },
     "abort": {
