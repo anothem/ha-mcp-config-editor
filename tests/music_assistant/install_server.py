@@ -11,9 +11,12 @@ pins other versions than Home Assistant does, hence the separate environment
 from __future__ import annotations
 
 import argparse
+from http.client import HTTPException
 import json
 from pathlib import Path
 import subprocess
+import time
+from urllib.error import HTTPError
 import urllib.request
 
 # The version the tests run against by default. A weekly CI run uses --latest.
@@ -24,10 +27,25 @@ RAW = "https://raw.githubusercontent.com/music-assistant/server"
 VENV = Path(__file__).parents[2] / ".venv-ma"
 
 
+def fetch(url: str) -> tuple[str, bytes]:
+    """Return the final URL and the contents, retrying when GitHub is busy."""
+    for wait in (2, 5, 15, 30, None):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310
+                return response.url, response.read()
+        except (OSError, HTTPException) as err:
+            # HTTPError is an OSError too. A 404, for example, won't get better.
+            busy = not isinstance(err, HTTPError) or err.code == 429 or err.code >= 500
+            if wait is None or not busy:
+                raise
+            print(f"{url}: {err}. Trying again in {wait} seconds.", flush=True)
+            time.sleep(wait)
+    raise AssertionError("unreachable")
+
+
 def latest_version() -> str:
     """Return the newest release, from where /releases/latest redirects to."""
-    with urllib.request.urlopen(f"{REPO}/releases/latest") as response:  # noqa: S310
-        return response.url.rsplit("/", 1)[1]
+    return fetch(f"{REPO}/releases/latest")[0].rsplit("/", 1)[1]
 
 
 def main() -> None:
@@ -40,8 +58,7 @@ def main() -> None:
     # The server's test harness imports the Sendspin provider, and providers list
     # their requirements in their manifest instead of in the package.
     manifest = f"{RAW}/{version}/music_assistant/providers/sendspin/manifest.json"
-    with urllib.request.urlopen(manifest) as response:  # noqa: S310
-        extra = json.load(response)["requirements"]
+    extra = json.loads(fetch(manifest)[1])["requirements"]
 
     subprocess.run(["uv", "venv", "--clear", "--python", "3.14", VENV], check=True)
     subprocess.run(
