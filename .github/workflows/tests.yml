@@ -20,6 +20,8 @@ jobs:
         run: |
           .venv/bin/python tests/test_safety.py
           .venv/bin/python tests/test_code_check.py
+      - name: The README, diagram and setup dialog cover every tool
+        run: .venv/bin/python tests/test_docs.py
       - name: Marketplace tools against Home Assistant's real Marketplace
         run: |
           .venv/bin/python -W ignore tests/marketplace_test.py | tee marketplace.log

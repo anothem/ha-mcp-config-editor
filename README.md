@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/hero.svg" width="100%" alt="MCP Config Editor: let your AI build Home Assistant scripts, automations and scenes, safely. An AI assistant is asked to make a kitchen radio script; the change is validated, backed up, saved and reloaded.">
+  <img src="docs/assets/hero.svg" width="100%" alt="MCP Config Editor: let your AI build Home Assistant scripts, automations, dashboards and more, safely. An AI assistant is asked to make a kitchen radio script; the change is validated, backed up, saved and reloaded.">
 </p>
 
 <!-- ha-marketplace:exclude-start -->
@@ -25,9 +25,11 @@
 <br>
 <!-- ha-marketplace:exclude-end -->
 
-Home Assistant's official **[Model Context Protocol Server](https://www.home-assistant.io/integrations/mcp_server/)** lets an AI assistant read your scripts, automations and scenes, and run them. What it can't do is **write** them, or touch your dashboards at all.
+Home Assistant's official **[Model Context Protocol Server](https://www.home-assistant.io/integrations/mcp_server/)** lets an AI assistant read your scripts, automations and scenes, and run them. What it can't do is **write** them, or touch your dashboards and helper settings at all.
 
-**MCP Config Editor** fills that gap. Ask in plain language for *"a scene for movie night"*, *"an automation that turns the porch light on at sunset"* or *"a dashboard for the kitchen tablet"*, and your assistant saves it straight into Home Assistant. It's checked with the same validators as the built-in editors, backed up first and rolled back automatically if anything goes wrong.
+**MCP Config Editor** fills that gap. Ask in plain language for *"a scene for movie night"*, *"an automation that turns the porch light on at sunset"*, *"a dashboard for the kitchen tablet"* or *"a helper that counts the coffees"*, and your assistant saves it straight into Home Assistant. It's checked with the same validators as the built-in editors, the previous version is backed up first, and the change is rolled back automatically if anything goes wrong.
+
+It can also manage your **Music Assistant** players and speaker groups, put back an earlier **backup**, and search the **Marketplace** for community integrations and check their code before you install one.
 
 There's no new server, port, URL or token: it plugs into the MCP Server you already use.
 
@@ -43,11 +45,25 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
     </td>
     <td width="33%" valign="top">
       <h3>🗑️ Delete</h3>
-      Removes a script, automation or scene from its YAML file and its entity from Home Assistant, or deletes a dashboard or helper, after taking a backup.
+      Removes a script, automation or scene from its YAML file and its entity from Home Assistant, or deletes a dashboard, helper or Music Assistant group, after taking a backup.
     </td>
     <td width="33%" valign="top">
       <h3>🧪 Dry run</h3>
       Ask the AI to check a configuration without saving it, and to show you exactly which lines of a script, automation or scene would change. Errors come straight from Home Assistant's validators.
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>⏪ Undo</h3>
+      Every change is backed up first. Ask the AI to list the backups and put one back, even for a deleted dashboard or helper.
+    </td>
+    <td width="33%" valign="top">
+      <h3>🎵 Music Assistant</h3>
+      Rename, enable or disable players, and create or change permanent speaker groups, through the Music Assistant connection Home Assistant already has.
+    </td>
+    <td width="33%" valign="top">
+      <h3>🛍️ Marketplace</h3>
+      Search for community integrations, cards and themes, and check an integration's code for warning signs. Only you can install one.
     </td>
   </tr>
   <tr>
@@ -71,7 +87,7 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
 ## 🧭 How it works
 
 <p align="center">
-  <img src="docs/assets/how-it-works.svg" width="100%" alt="Diagram: your AI client signs in with Home Assistant OAuth to the official MCP Server at /api/mcp. It exposes the admin-only Home Assistant tool set, to which MCP Config Editor adds save_config, delete_config and dashboard tools. Those tools validate, back up, write and reload scripts.yaml, automations.yaml and scenes.yaml, and save dashboards, keeping the last 30 backups.">
+  <img src="docs/assets/how-it-works.svg" width="100%" alt="Diagram: your AI client signs in with Home Assistant OAuth to the official MCP Server at /api/mcp. It exposes the admin-only Home Assistant tool set, to which MCP Config Editor adds tools for scripts, automations and scenes, dashboards and helpers, backups, Music Assistant and the Marketplace. Changes to scripts.yaml, automations.yaml and scenes.yaml are validated, backed up, written and reloaded, keeping the last 30 backups.">
 </p>
 
 MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` integration discovers it and adds these tools to the **"Home Assistant"** tool set, which the MCP Server already exposes to your assistant:
@@ -99,7 +115,7 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 | `mcp_config_editor__marketplace_check_code` | Check a community integration's code for warning signs before you install it. |
 | `mcp_config_editor__request_feature` | When none of the tools can do what you want, prepare a feature request for you to review and submit. |
 
-Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus dashboards and helper settings, which the MCP Server doesn't cover at all.
+Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus what the MCP Server doesn't cover at all: dashboards, helper settings, backups, Music Assistant's settings and the Marketplace.
 
 Helper tools work on helpers made in the UI. Ones defined in YAML are listed, but not edited.
 
@@ -217,11 +233,17 @@ Home Assistant doesn't tell connected clients that new tools exist, so reconnect
 
 > 📱 *"Make a Kitchen dashboard for the tablet with buttons for Radio 1, Radio 2 and Off, and the kitchen speaker's media controls."*
 
+> 🔢 *"Make a counter helper for the coffees we drink, and add one each time the coffee machine runs."*
+
+> 🔊 *"Make a permanent Music Assistant group called Downstairs with the kitchen and lounge speakers."*
+
 > 🧪 *"Dry-run this automation and tell me what's wrong with it."*
 
 > 🧹 *"Delete the old Christmas lights automations."*
 
-> 🛍️ *"Is there an integration for Octopus Energy? Check its code before you recommend it."*
+> ⏪ *"Put back the last backup of my automations, but show me what would change first."*
+
+> 🛍️ *"Is there an integration for Octopus Energy in the Marketplace? Check its code before you recommend it."*
 
 <br>
 
@@ -252,10 +274,10 @@ Yes. The UI editors store scripts, automations and scenes in the same `scripts.y
 </details>
 
 <details>
-<summary><b>How do I restore a backup by hand?</b></summary>
+<summary><b>How do I restore a backup?</b></summary>
 <br>
 
-Backups are timestamped copies in `/config/mcp_config_editor_backups/`. Copy the one you want over the original file, then go to **Settings → Tools → YAML** and reload **Scripts**, **Automations** or **Scenes**.
+Usually you can just ask your assistant to put a backup back. To do it yourself for scripts, automations or scenes: backups are timestamped copies in `/config/mcp_config_editor_backups/`. Copy the one you want over the original file, then go to **Settings → Tools → YAML** and reload **Scripts**, **Automations** or **Scenes**.
 
 </details>
 
@@ -272,6 +294,14 @@ scene: !include scenes.yaml
 ```
 
 If they aren't, a save can't load and is rolled back with an error, so nothing breaks.
+
+</details>
+
+<details>
+<summary><b>Can it install integrations from the Marketplace?</b></summary>
+<br>
+
+No. It can search the Marketplace, check an integration's code and give you a link, but only you can press **Install**. [Using it safely](#-using-it-safely) explains why.
 
 </details>
 
@@ -310,7 +340,7 @@ uv pip install --python .venv -r requirements-test.txt
 
 The Music Assistant tools are tested against a real Music Assistant server with simulated speakers; [CLAUDE.md](CLAUDE.md) explains how to run it.
 
-CI runs the same tests plus `hassfest` and HACS validation. Design notes live in [CLAUDE.md](CLAUDE.md).
+`tests/test_docs.py` checks that this page, its diagram and the setup dialog cover every tool. CI runs the same tests plus `hassfest` and HACS validation. Design notes live in [CLAUDE.md](CLAUDE.md).
 
 </details>
 <!-- ha-marketplace:exclude-end -->
