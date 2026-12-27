@@ -1,9 +1,11 @@
 """End-to-end test of MCP Config Editor against a real Home Assistant core."""
 
 import asyncio
+import json
 import os
 import shutil
 import tempfile
+from unittest.mock import patch
 
 from homeassistant.core import Context
 from homeassistant.helpers import llm
@@ -82,6 +84,7 @@ async def main() -> None:
         "mcp_config_editor__delete_helper",
         "mcp_config_editor__list_backups",
         "mcp_config_editor__restore_backup",
+        "mcp_config_editor__request_feature",
     ], names
 
     # Non-admin cannot get the API at all
@@ -262,6 +265,7 @@ mode: single
     await dashboard_tests(hass, cfg, call)
     await backup_tests(hass, cfg, call)
     await helper_tests(hass, cfg, call)
+    await feature_request_tests(hass, cfg, api, call)
 
     print("files:")
     for name in ("scripts.yaml", "automations.yaml", "scenes.yaml"):
@@ -798,6 +802,73 @@ async def helper_tests(hass, cfg, call) -> None:
     assert {"kind": "helper", "type": "input_text", "id": "e2e_helper"}.items() <= next(
         g for g in r.data["backups"] if g.get("type") == "input_text").items(), r.data
     print("   helpers: ok")
+
+
+async def feature_request_tests(hass, cfg, api, call) -> None:
+    print("35. a feature request is only a link, and nothing is sent or changed")
+    from urllib.parse import parse_qs, urlsplit
+
+    request = "mcp_config_editor__request_feature"
+    title = 'Zones & areas: "add" #1, 100% + é?'
+    details = "Line one & two\n\n- `a=b` #5 + 50%\n- <b>\"quotes\"</b> 'x' ✓"
+
+    def snapshot():
+        files = {}
+        for folder, _, found in os.walk(cfg):
+            for name in found:
+                if name.endswith((".yaml", ".json")) or ".storage" in folder:
+                    path = os.path.join(folder, name)
+                    files[path] = os.stat(path).st_mtime_ns
+        return files, {s.entity_id: s.state for s in hass.states.async_all()}
+
+    before = await hass.async_add_executor_job(snapshot)
+
+    def no_network(*args):
+        raise AssertionError("the tool must not use the network")
+
+    with patch("socket.socket.connect", no_network), patch("socket.getaddrinfo", no_network):
+        r = await call(request, {"title": f"  {title} ", "details": details})
+    assert await hass.async_add_executor_job(snapshot) == before
+    assert not r.error and r.data["submitted"] is False, r.data
+    url = urlsplit(r.data["new_issue_url"])
+    assert f"{url.scheme}://{url.netloc}{url.path}" == f"{r.data['existing_issues_url']}/new"
+    assert not url.fragment
+    query = parse_qs(url.query, strict_parsing=True)
+    assert set(query) == {"title", "body"} and query["title"] == [title], query
+    from homeassistant.const import __version__ as ha_version
+
+    with open(os.path.join(cfg, "custom_components/mcp_config_editor/manifest.json")) as f:
+        version = json.load(f)["version"]
+    assert query["body"] == [
+        f"{details}\n\n---\nMCP Config Editor {version}, Home Assistant {ha_version}\n"
+    ], query
+
+    r = await call(request, {"title": "t" * 120, "details": "é" * 1000})
+    assert not r.error and len(r.data["new_issue_url"]) <= 8000, r.data
+    for args in (
+        {"title": " ", "details": "x"},
+        {"title": "x", "details": "\n"},
+        {"title": "x"},
+        {"title": "x" * 121, "details": "x"},
+        {"title": "x", "details": "x" * 1501},
+        {"title": "x", "details": "🎵" * 1500},
+    ):
+        r = await call(request, args)
+        assert r.error and "new_issue_url" not in r.data, r.data
+
+    # It stays available with the MCP Server's Read-only option on.
+    tool = next(t for t in api.tools if t.name == request)
+    assert tool.annotations.read_only
+    from homeassistant.components.mcp_server.server import _format_tool
+
+    schema = _format_tool(tool, api.custom_serializer).input_schema
+    print("   schema:", schema)
+    assert set(schema["required"]) == {"title", "details"}
+    assert all(
+        set(p) == {"type", "minLength", "maxLength", "description"} and p["type"] == "string"
+        for p in schema["properties"].values()
+    )
+    print("   feature request: ok")
 
 
 asyncio.run(main())

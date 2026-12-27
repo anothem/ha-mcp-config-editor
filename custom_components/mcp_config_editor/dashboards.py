@@ -640,7 +640,8 @@ class SaveDashboardConfigTool(_DashboardTool):
     title = "Save dashboard configuration"
     description = (
         "Replace the whole configuration of a storage-mode dashboard, as its "
-        "raw configuration editor does. The previous configuration is backed "
+        "raw configuration editor does, so read it first with "
+        "mcp_config_editor__get_dashboard_config. The previous configuration is backed "
         "up and restored if saving fails, and open dashboards refresh. "
         "config_yaml is the complete configuration in YAML, with views (a list "
         "of views, each with cards or sections) or a strategy. It must be plain "

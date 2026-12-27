@@ -57,6 +57,7 @@ from .dashboards import (
     DASHBOARD_TOOLS,
     restore_dashboard,
 )
+from .feedback import RequestFeatureTool
 from .helpers import HELPER_PROMPT, HELPER_TOOLS, helper_for_backup, restore_helper
 from .music_assistant import (
     MUSIC_PROMPT,
@@ -540,7 +541,9 @@ class SaveConfigTool(Tool):
         "Create or replace a script, automation or scene, as the built-in "
         "editors do. The configuration is validated first; the file is backed "
         "up, written and reloaded; and the change is rolled back if Home "
-        "Assistant cannot load it. key is the script's object id (a slug, so "
+        "Assistant cannot load it. This replaces the whole entry, so read an "
+        "existing one first with script__get_config, automation__get_config or "
+        "scene__get_config. key is the script's object id (a slug, so "
         "the entity is script.<key>), or the id of an automation or scene "
         "(for an existing one, use the id from automation__get_config or "
         "scene__get_config). config_yaml is the complete configuration in YAML, "
@@ -672,7 +675,8 @@ class RestoreBackupTool(Tool):
     name = "mcp_config_editor__restore_backup"
     title = "Restore backup"
     description = (
-        "Put back a backup from mcp_config_editor__list_backups. For scripts, "
+        "Undo a change made with these tools, by putting back a backup from "
+        "mcp_config_editor__list_backups. For scripts, "
         "automations and scenes this replaces the whole file, so it also undoes "
         "every later change to other entries in it: use dry_run first and tell "
         "the user which entries would be created, changed or removed. For a "
@@ -733,6 +737,7 @@ def async_get_tools(
             ListBackupsTool(),
             RestoreBackupTool(),
             *(t() for t in (MUSIC_TOOLS if music else ())),
+            RequestFeatureTool(),
         ],
         prompt=" ".join(prompts),
     )
