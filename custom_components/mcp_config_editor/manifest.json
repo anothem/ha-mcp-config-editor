@@ -4,6 +4,7 @@
   "after_dependencies": [
     "automation",
     "lovelace",
+    "marketplace",
     "script",
     "scene"
   ],

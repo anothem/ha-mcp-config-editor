@@ -84,6 +84,8 @@ async def main() -> None:
         "mcp_config_editor__delete_helper",
         "mcp_config_editor__list_backups",
         "mcp_config_editor__restore_backup",
+        "mcp_config_editor__marketplace_search",
+        "mcp_config_editor__marketplace_check_code",
         "mcp_config_editor__request_feature",
     ], names
 
