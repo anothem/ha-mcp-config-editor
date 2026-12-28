@@ -82,6 +82,7 @@ from .music_assistant import (
     restore_music_backup,
 )
 from .safety import UnsafeConfigError, check_no_public_webhooks, parse_config_yaml
+from .sounds import ListSoundsTool
 
 PROMPT = (
     "Use mcp_config_editor__save_config to create or update scripts, automations "
@@ -89,7 +90,9 @@ PROMPT = (
     "current configuration first with script__get_config, "
     "automation__get_config or scene__get_config, and send the complete new "
     "configuration, not a partial one. Use dry_run to check a configuration "
-    "and see a diff of what would change, without saving it."
+    "and see a diff of what would change, without saving it. For an "
+    "announcement with the user's own chime, call "
+    "mcp_config_editor__list_sounds first."
 )
 
 BACKUP_PROMPT = (
@@ -580,7 +583,9 @@ class SaveConfigTool(Tool):
         "name and entities. config_yaml must be plain YAML: tags such as "
         "!include, !env_var, !secret and !input are refused. Webhook triggers "
         "must stay local only (local_only: false is refused). With dry_run, "
-        "nothing is saved and the result has a diff of what would change."
+        "nothing is saved and the result has a diff of what would change. For an "
+        "announcement or alert with a chime or other sound of the user's own, "
+        "call mcp_config_editor__list_sounds first."
     )
     annotations = ToolAnnotations(
         read_only=False, destructive=True, idempotent=True, open_world=False
@@ -754,7 +759,7 @@ def async_get_tools(
     # Each group can be turned off in this integration's settings. Music Assistant's
     # and the Marketplace's tools also need their integration to be running.
     offered: list[tuple[str, bool, tuple[type[Tool], ...], str]] = [
-        (SCRIPTS, True, (SaveConfigTool, DeleteConfigTool), PROMPT),
+        (SCRIPTS, True, (SaveConfigTool, DeleteConfigTool, ListSoundsTool), PROMPT),
         (DASHBOARDS, True, DASHBOARD_TOOLS, DASHBOARD_PROMPT),
         (HELPERS, True, HELPER_TOOLS, HELPER_PROMPT),
         (BACKUPS, True, (ListBackupsTool, RestoreBackupTool), BACKUP_PROMPT),

@@ -22,7 +22,7 @@ DOMAIN = "mcp_config_editor"
 FLOW = "/api/config/config_entries/options/flow"
 PREFIX = f"{DOMAIN}__"
 TOOLS = {
-    "scripts_automations_scenes": {"save_config", "delete_config"},
+    "scripts_automations_scenes": {"save_config", "delete_config", "list_sounds"},
     "dashboards": {
         "list_dashboards", "get_dashboard_config", "create_dashboard", "update_dashboard",
         "save_dashboard_config", "delete_dashboard",

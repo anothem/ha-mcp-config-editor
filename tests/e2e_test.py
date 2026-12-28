@@ -5,10 +5,11 @@ import json
 import os
 import shutil
 import tempfile
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from homeassistant.core import Context
 from homeassistant.helpers import llm
+from homeassistant.helpers.network import NoURLAvailableError
 
 
 def write_found_integration(folder: str) -> None:
@@ -121,6 +122,7 @@ async def main() -> None:
     assert names == [
         "mcp_config_editor__save_config",
         "mcp_config_editor__delete_config",
+        "mcp_config_editor__list_sounds",
         "mcp_config_editor__list_dashboards",
         "mcp_config_editor__get_dashboard_config",
         "mcp_config_editor__create_dashboard",
@@ -318,6 +320,7 @@ mode: single
     await helper_tests(hass, cfg, call)
     await feature_request_tests(hass, cfg, api, call)
     await discovery_tests(hass, api, call)
+    await sound_tests(hass, cfg, api, call)
 
     print("files:")
     for name in ("scripts.yaml", "automations.yaml", "scenes.yaml"):
@@ -1019,6 +1022,55 @@ async def discovery_tests(hass, api, call) -> None:
     schema = _format_tool(tool, api.custom_serializer).input_schema
     assert not tool.annotations.read_only and schema["required"] == ["flow_id"], schema
     print("   discovered devices: ok")
+
+
+async def sound_tests(hass, cfg, api, call) -> None:
+    from homeassistant.components.mcp_server.server import _format_tool
+
+    print("39. sounds for announcements are listed, and what is missing is explained")
+    name = "mcp_config_editor__list_sounds"
+    tool = next(t for t in api.tools if t.name == name)
+    assert tool.annotations.read_only and "GitHub" in tool.description
+    assert _format_tool(tool, api.custom_serializer).input_schema["type"] == "object"
+    save = next(t for t in api.tools if t.name == "mcp_config_editor__save_config")
+    assert name in save.description
+
+    www = os.path.join(cfg, "www")
+    if os.path.exists(www):  # the Marketplace makes it
+        os.rename(www, f"{www}_before")
+    r = await call(name, {})
+    assert not r.error and r.data["sounds"] == [] and not r.data["ready"], r.data
+    assert not r.data["folder_exists"] and "restart" in r.data["to_add_a_sound"], r.data
+    assert "media_player.play_media" in r.data["to_use_a_sound"], r.data
+    assert not os.path.exists(www), "a read-only tool made a folder"
+
+    sounds = os.path.join(www, "sounds")
+    os.makedirs(os.path.join(sounds, "folder.mp3"))
+    for file in ("washer.mp3", "Dryer é #1.WAV", "page.html", ".hidden.mp3", "notes.txt"):
+        with open(os.path.join(sounds, file), "wb") as out:
+            out.write(b"123")
+    os.symlink(os.path.join(cfg, "configuration.yaml"), os.path.join(sounds, "link.mp3"))
+    served = MagicMock()
+    served.app.router.resources.return_value = [MagicMock(canonical="/local")]
+    not_served = MagicMock()
+    not_served.app.router.resources.return_value = []
+    with patch.object(hass, "http", not_served, create=True):
+        r = await call(name, {})
+        assert not r.data["ready"] and any("restart" in p for p in r.data["problems"]), r.data
+    hass.config.internal_url = "http://ha.test:8123"
+    with patch.object(hass, "http", served, create=True):
+        r = await call(name, {})
+        assert r.data["ready"] and "problems" not in r.data, r.data
+        assert "restart" not in r.data["to_add_a_sound"].lower(), r.data
+        assert r.data["sounds"] == [
+            {"file": "Dryer é #1.WAV", "size": 3, "url": "http://ha.test:8123/local/sounds/Dryer%20%C3%A9%20%231.WAV"},
+            {"file": "washer.mp3", "size": 3, "url": "http://ha.test:8123/local/sounds/washer.mp3"},
+        ], r.data
+        with patch("custom_components.mcp_config_editor.sounds.get_url", side_effect=NoURLAvailableError):
+            r = await call(name, {})
+        assert r.data["sounds"][1]["url"] == "/local/sounds/washer.mp3", r.data
+        assert not r.data["ready"] and "own address" in r.data["problems"][0], r.data
+    print("   sounds: ok")
 
 
 asyncio.run(main())
