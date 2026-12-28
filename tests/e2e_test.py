@@ -122,7 +122,6 @@ async def main() -> None:
     assert names == [
         "mcp_config_editor__save_config",
         "mcp_config_editor__delete_config",
-        "mcp_config_editor__list_sounds",
         "mcp_config_editor__list_dashboards",
         "mcp_config_editor__get_dashboard_config",
         "mcp_config_editor__create_dashboard",
@@ -137,6 +136,9 @@ async def main() -> None:
         "mcp_config_editor__marketplace_search",
         "mcp_config_editor__marketplace_check_code",
         "mcp_config_editor__ignore_discovery",
+        "mcp_config_editor__list_sounds",
+        "mcp_config_editor__add_sound",
+        "mcp_config_editor__delete_sound",
         "mcp_config_editor__request_feature",
     ], names
 

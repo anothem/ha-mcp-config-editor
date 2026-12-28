@@ -22,7 +22,7 @@ DOMAIN = "mcp_config_editor"
 FLOW = "/api/config/config_entries/options/flow"
 PREFIX = f"{DOMAIN}__"
 TOOLS = {
-    "scripts_automations_scenes": {"save_config", "delete_config", "list_sounds"},
+    "scripts_automations_scenes": {"save_config", "delete_config"},
     "dashboards": {
         "list_dashboards", "get_dashboard_config", "create_dashboard", "update_dashboard",
         "save_dashboard_config", "delete_dashboard",
@@ -33,6 +33,7 @@ TOOLS = {
     "music_assistant": set(),
     "marketplace": {"marketplace_search", "marketplace_check_code"},
     "discovered_devices": {"ignore_discovery"},
+    "sounds": {"list_sounds", "add_sound", "delete_sound"},
 }
 
 

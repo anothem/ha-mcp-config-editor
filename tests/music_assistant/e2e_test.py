@@ -16,9 +16,11 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import sys
 import tempfile
 from types import MappingProxyType
-import wave
+
+from aiohttp import web
 
 from homeassistant import bootstrap, runner
 from homeassistant.components.http.static import RESPONSE_CACHE
@@ -38,6 +40,8 @@ SERVER_PYTHON = os.environ.get(
     "MA_SERVER_PYTHON", str(HERE.parents[1] / ".venv-ma" / "bin" / "python")
 )
 DOMAIN = "music_assistant"
+sys.path.insert(0, str(HERE.parent))
+from sound_website import tone, website  # noqa: E402
 
 
 @asynccontextmanager
@@ -261,6 +265,13 @@ async def tool_tests(hass, entry, first, second, entity, configs) -> None:
     assert music_tools(await get_api()) == expected
 
     print("12. an announcement plays the user's own chime from Home Assistant")
+    # As issue #38 asks: from an address to an automation, with these tools only
+    async def serve(request):
+        return web.Response(body=tone())
+
+    async with website(serve, {}):
+        for name in ("chime 1.wav", "voice.wav"):
+            await call("add_sound", url="https://sounds.test/sound.wav", name=name)
     data = await call("list_sounds")
     assert data["ready"] and "play_announcement" in data["to_use_a_sound"], data
     chime, voice = (sound["url"] for sound in data["sounds"])
@@ -278,7 +289,19 @@ async def tool_tests(hass, entry, first, second, entity, configs) -> None:
         return {name for name, _ in RESPONSE_CACHE.keys()}
 
     assert not fetched() & {"sounds/chime 1.wav", "sounds/voice.wav"}
-    await announce(use_pre_announce=True, pre_announce_url=chime)
+    await call(
+        "save_config", kind="automation", key="washer",
+        config_yaml=json.dumps({
+            "alias": "Washer",
+            "triggers": [{"trigger": "event", "event_type": "washer_done"}],
+            "actions": [{
+                "action": "music_assistant.play_announcement",
+                "target": {"entity_id": speaker},
+                "data": {"url": voice, "use_pre_announce": True, "pre_announce_url": chime},
+            }],
+        }),
+    )
+    hass.bus.async_fire("washer_done")
     await wait_for(
         "the server fetched the chime and the message",
         lambda: {"sounds/chime 1.wav", "sounds/voice.wav"} <= fetched(),
@@ -300,15 +323,11 @@ async def main() -> None:
         with socket.create_server(("127.0.0.1", 0)) as sock:
             port = sock.getsockname()[1]
         Path(cfg, "configuration.yaml").write_text(
-            f"homeassistant:\n  name: Test\n  internal_url: http://127.0.0.1:{port}\nllm:\nfrontend:\n"
+            f"homeassistant:\n  name: Test\n  internal_url: http://127.0.0.1:{port}\nllm:\nfrontend:\nautomation: !include automations.yaml\nscript: !include scripts.yaml\n"
             f"http:\n  server_host: 127.0.0.1\n  server_port: {port}\n"
         )
-        sounds = Path(cfg, "www", "sounds")
-        sounds.mkdir(parents=True)
-        for name in ("chime 1.wav", "voice.wav"):
-            with wave.open(str(sounds / name), "wb") as file:
-                file.setparams((1, 2, 8000, 0, "NONE", ""))
-                file.writeframes(b"\0\x10" * 8000)
+        for name in ("automations.yaml", "scripts.yaml"):
+            Path(cfg, name).touch()
         shutil.copytree(
             HERE.parents[1] / "custom_components", Path(cfg, "custom_components")
         )
