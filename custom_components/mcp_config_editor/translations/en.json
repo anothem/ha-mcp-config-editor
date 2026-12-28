@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "MCP Config Editor",
-        "description": "Adds tools to the admin-only \"Home Assistant\" AI tool set so that an AI agent connected through the Model Context Protocol Server can create, update and delete scripts, automations, scenes, dashboards and helpers, and restore backups of them. It can also manage Music Assistant players and groups, and search the Marketplace and check an integration's code, but never install anything. Changes are checked first, and the previous version is backed up to /config/mcp_config_editor_backups. Once it is set up, choose Configure to turn off groups of tools you don't want an assistant to have."
+        "description": "Adds tools to the admin-only \"Home Assistant\" AI tool set so that an AI agent connected through the Model Context Protocol Server can create, update and delete scripts, automations, scenes, dashboards and helpers, and restore backups of them. It can also ignore discovered devices, manage Music Assistant players and groups, and search the Marketplace and check an integration's code, but never install anything. Changes are checked first, and the previous version is backed up to /config/mcp_config_editor_backups. Once it is set up, choose Configure to turn off groups of tools you don't want an assistant to have."
       }
     },
     "abort": {
@@ -21,7 +21,8 @@
           "helpers": "Helpers",
           "backups": "Backups",
           "music_assistant": "Music Assistant",
-          "marketplace": "Marketplace"
+          "marketplace": "Marketplace",
+          "discovered_devices": "Discovered devices"
         },
         "data_description": {
           "scripts_automations_scenes": "Create, change and delete them. Home Assistant's own tools can still read and run them.",
@@ -29,7 +30,8 @@
           "helpers": "List, create, change and delete them.",
           "backups": "List backups and put them back, for the kinds that are turned on here. Backups are always made, even when this is off.",
           "music_assistant": "List, rename, enable and disable players, and manage speaker groups. Only used while Music Assistant is connected.",
-          "marketplace": "Search for community integrations and check their code. New installs are still checked, with a notice in Repairs, even when this is off."
+          "marketplace": "Search for community integrations and check their code. New installs are still checked, with a notice in Repairs, even when this is off.",
+          "discovered_devices": "Ignore devices that Home Assistant found and you don't want. Home Assistant's own tools can still list them and set them up."
         }
       }
     },

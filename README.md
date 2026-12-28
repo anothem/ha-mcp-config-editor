@@ -29,7 +29,7 @@ Home Assistant's official **[Model Context Protocol Server](https://www.home-ass
 
 **MCP Config Editor** fills that gap. Ask in plain language for *"a scene for movie night"*, *"an automation that turns the porch light on at sunset"*, *"a dashboard for the kitchen tablet"* or *"a helper that counts the coffees"*, and your assistant saves it straight into Home Assistant. It's checked with the same validators as the built-in editors, the previous version is backed up first, and the change is rolled back automatically if anything goes wrong.
 
-It can also manage your **Music Assistant** players and speaker groups, put back an earlier **backup**, and search the **Marketplace** for community integrations and check their code before you install one.
+It can also manage your **Music Assistant** players and speaker groups, ignore **discovered devices** you don't want, put back an earlier **backup**, and search the **Marketplace** for community integrations and check their code before you install one.
 
 There's no new server, port, URL or token: it plugs into the MCP Server you already use. And **you choose what an assistant gets**: each group of tools has its own switch, which a connected assistant can't flip.
 
@@ -44,8 +44,8 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
       Scripts, automations, scenes, dashboards and helpers: create new ones or replace existing ones, including those you made in the UI.
     </td>
     <td width="33%" valign="top">
-      <h3>🗑️ Delete</h3>
-      Removes a script, automation or scene from its YAML file and its entity from Home Assistant, or deletes a dashboard, helper or Music Assistant group, after taking a backup.
+      <h3>🗑️ Delete &amp; tidy up</h3>
+      Removes a script, automation or scene from its YAML file and its entity from Home Assistant, or deletes a dashboard, helper or Music Assistant group, after taking a backup. Also ignores discovered devices you don't want.
     </td>
     <td width="33%" valign="top">
       <h3>🧪 Dry run</h3>
@@ -55,7 +55,7 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
   <tr>
     <td width="33%" valign="top">
       <h3>⏪ Undo</h3>
-      Every change is backed up first. Ask the AI to list the backups and put one back, even for a deleted dashboard or helper.
+      Every change to your configuration is backed up first. Ask the AI to list the backups and put one back, even for a deleted dashboard or helper.
     </td>
     <td width="33%" valign="top">
       <h3>🎵 Music Assistant</h3>
@@ -87,7 +87,7 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
 ## 🧭 How it works
 
 <p align="center">
-  <img src="docs/assets/how-it-works.svg" width="100%" alt="Diagram: your AI client signs in with Home Assistant OAuth to the official MCP Server at /api/mcp. It exposes the admin-only Home Assistant tool set, to which MCP Config Editor adds tools for scripts, automations and scenes, dashboards and helpers, backups, Music Assistant and the Marketplace. Changes to scripts.yaml, automations.yaml and scenes.yaml are validated, backed up, written and reloaded, keeping the last 30 backups.">
+  <img src="docs/assets/how-it-works.svg" width="100%" alt="Diagram: your AI client signs in with Home Assistant OAuth to the official MCP Server at /api/mcp. It exposes the admin-only Home Assistant tool set, to which MCP Config Editor adds tools for scripts, automations and scenes, dashboards and helpers, backups, discovered devices, Music Assistant and the Marketplace. Changes to scripts.yaml, automations.yaml and scenes.yaml are validated, backed up, written and reloaded, keeping the last 30 backups.">
 </p>
 
 MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` integration discovers it and adds these tools to the **"Home Assistant"** tool set, which the MCP Server already exposes to your assistant:
@@ -113,15 +113,18 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 | `mcp_config_editor__ma_delete_group` | Delete a Music Assistant sync group. |
 | `mcp_config_editor__marketplace_search` | Search the Marketplace for community integrations, dashboard cards, themes and templates. You get a link to install one yourself. |
 | `mcp_config_editor__marketplace_check_code` | Check a community integration's code for warning signs before you install it, and afterwards whether what got installed is the code that was checked. |
+| `mcp_config_editor__ignore_discovery` | Ignore a device or service that Home Assistant discovered and you don't want, like the **Ignore** button in **Settings → Devices & services**. |
 | `mcp_config_editor__request_feature` | When none of the tools can do what you want, prepare a feature request for you to review and submit. |
 
-Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus what the MCP Server doesn't cover at all: dashboards, helper settings, backups, Music Assistant's settings and the Marketplace.
+Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus what the MCP Server doesn't cover at all: dashboards, helper settings, backups, Music Assistant's settings, ignoring discovered devices and the Marketplace.
 
 You can [switch off any group of these tools](#choose-what-it-can-use). Only `request_feature` is always there; it just prepares a link.
 
 Helper tools work on helpers made in the UI. Ones defined in YAML are listed, but not edited.
 
 The `ma_` tools are only there while Home Assistant's **Music Assistant** integration is connected, and use its connection. Disabling a player removes its entity from Home Assistant, and enabling it brings the same entity back. A deleted group that is restored gets a new id. Provider settings, such as accounts, are out of reach.
+
+An ignored device isn't suggested again, also after a restart. To undo it, go to **Settings → Devices & services**, open the menu at the top right, choose **Show ignored integrations**, then **Stop ignoring**. A device that is already set up is refused, because ignoring it would remove it. A few integrations don't tell their devices apart; ignoring one then ignores everything that integration discovers, and the result says so.
 
 The `marketplace_` tools are only there while Home Assistant's **Marketplace** is running. They never install anything; [using it safely](#-using-it-safely) explains why.
 
@@ -229,6 +232,7 @@ Optional: everything is on to start with. Go to **Settings → Devices & service
 - Backups
 - Music Assistant
 - Marketplace
+- Discovered devices
 
 A change works straight away, without a restart. Backups are still made, and new Marketplace installs still checked, when their tools are off.
 
@@ -257,6 +261,8 @@ Home Assistant doesn't tell connected clients that new tools exist, so reconnect
 > 🧪 *"Dry-run this automation and tell me what's wrong with it."*
 
 > 🧹 *"Delete the old Christmas lights automations."*
+
+> 🙈 *"Ignore the discovered devices I don't use. Show me the list first."*
 
 > ⏪ *"Put back the last backup of my automations, but show me what would change first."*
 

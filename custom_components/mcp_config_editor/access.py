@@ -25,6 +25,7 @@ HELPERS = "helpers"
 BACKUPS = "backups"
 MUSIC_ASSISTANT = "music_assistant"
 MARKETPLACE = "marketplace"
+DISCOVERY = "discovered_devices"
 
 # The options' keys, in the order of the settings screen, with the names used in errors
 GROUPS = {
@@ -34,6 +35,7 @@ GROUPS = {
     BACKUPS: "backups",
     MUSIC_ASSISTANT: "Music Assistant",
     MARKETPLACE: "the Marketplace",
+    DISCOVERY: "discovered devices",
 }
 
 _SETTINGS_PATH = "/api/config/config_entries/options/flow"

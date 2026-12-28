@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="500" viewBox="0 0 1280 500" role="img" aria-labelledby="t d">
   <title id="t">How MCP Config Editor fits into Home Assistant</title>
-  <desc id="d">Any MCP client signs in with Home Assistant's own OAuth login to the official MCP Server. The server exposes the admin-only Home Assistant LLM API, which MCP Config Editor adds its tools to. Those tools edit scripts.yaml, automations.yaml, scenes.yaml, dashboards and helpers, keeping backups, and cover Music Assistant and the Marketplace too.</desc>
+  <desc id="d">Any MCP client signs in with Home Assistant's own OAuth login to the official MCP Server. The server exposes the admin-only Home Assistant LLM API, which MCP Config Editor adds its tools to. Those tools edit scripts.yaml, automations.yaml, scenes.yaml, dashboards and helpers, keeping backups, and cover Music Assistant, the Marketplace and discovered devices too.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#0A1022"/><stop offset="1" stop-color="#111A36"/>
@@ -92,10 +92,11 @@
         <rect x="-3" y="-3" width="250" height="154" rx="19" fill="url(#brand)" opacity="0.9"/>
         <rect width="244" height="148" rx="16" fill="#101A33"/>
         <text x="20" y="38" font-size="19" font-weight="800" fill="url(#brand)">MCP Config Editor</text>
-        <text x="20" y="62" font-size="14" fill="#8C9BC0">adds tools for</text>
-        <text x="20" y="86" font-size="13" fill="#E6EDF7"><tspan fill="#22C55E" font-weight="700">+ </tspan>scripts, automations, scenes</text>
-        <text x="20" y="108" font-size="13" fill="#E6EDF7"><tspan fill="#22C55E" font-weight="700">+ </tspan>dashboards, helpers, backups</text>
-        <text x="20" y="130" font-size="13" fill="#E6EDF7"><tspan fill="#22C55E" font-weight="700">+ </tspan>Music Assistant, Marketplace</text>
+        <text x="20" y="59" font-size="14" fill="#8C9BC0">adds tools for</text>
+        <text x="20" y="79" font-size="13" fill="#E6EDF7"><tspan fill="#22C55E" font-weight="700">+ </tspan>scripts, automations, scenes</text>
+        <text x="20" y="98" font-size="13" fill="#E6EDF7"><tspan fill="#22C55E" font-weight="700">+ </tspan>dashboards, helpers, backups</text>
+        <text x="20" y="117" font-size="13" fill="#E6EDF7"><tspan fill="#22C55E" font-weight="700">+ </tspan>Music Assistant, Marketplace</text>
+        <text x="20" y="136" font-size="13" fill="#E6EDF7"><tspan fill="#22C55E" font-weight="700">+ </tspan>ignoring discovered devices</text>
       </g>
 
       <!-- down to files -->
