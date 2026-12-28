@@ -26,6 +26,7 @@ from homeassistant.helpers.llm import (
 )
 from homeassistant.loader import async_get_integration
 
+from .access import disabled_groups
 from .common import require_admin
 from .const import DOMAIN, ISSUES_URL
 
@@ -57,7 +58,10 @@ class RequestFeatureTool(Tool):
         "the issue yourself if the user agrees. Issues are public: leave out "
         "names, addresses, URLs, tokens and other private details. If every tool "
         "that changes something is missing, don't request one: the MCP Server's "
-        "Read-only option is probably on, so tell the user that."
+        "Read-only option is probably on, so tell the user that. The result's "
+        "turned_off lists the kinds of tools the user turned off in MCP Config "
+        "Editor's settings. If one of those would do it, don't give the link: "
+        "say that it is turned off, and don't look for another way to do it."
     )
     annotations = ToolAnnotations(
         read_only=True, destructive=False, idempotent=True, open_world=False
@@ -113,5 +117,6 @@ class RequestFeatureTool(Tool):
                 "submitted": False,
                 "new_issue_url": url,
                 "existing_issues_url": ISSUES_URL,
+                "turned_off": disabled_groups(hass),
             }
         )

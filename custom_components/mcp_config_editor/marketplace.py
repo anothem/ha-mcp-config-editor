@@ -48,7 +48,7 @@ from .code_check import (
     compare,
     is_code,
 )
-from .common import require_admin
+from .access import MARKETPLACE as MARKETPLACE_GROUP, require_access
 from .const import DOMAIN
 
 MARKETPLACE = "marketplace"
@@ -740,7 +740,7 @@ class MarketplaceSearchTool(Tool):
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
     ) -> ToolResult:
         """Search."""
-        await require_admin(hass, llm_context)
+        await require_access(hass, llm_context, MARKETPLACE_GROUP)
         try:
             args = self.parameters(tool_input.tool_args)
             data = await async_search(hass, args["query"], args["category"], args["limit"])
@@ -793,7 +793,7 @@ class MarketplaceCheckCodeTool(Tool):
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
     ) -> ToolResult:
         """Check."""
-        await require_admin(hass, llm_context)
+        await require_access(hass, llm_context, MARKETPLACE_GROUP)
         try:
             args = self.parameters(tool_input.tool_args)
             data = await async_check(hass, args["repository"], args["installed"])

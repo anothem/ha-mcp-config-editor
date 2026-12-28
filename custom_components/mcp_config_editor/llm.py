@@ -42,12 +42,23 @@ from homeassistant.helpers.llm import (
 from homeassistant.util.file import write_utf8_file_atomic
 from homeassistant.util.yaml import dump, load_yaml
 
+from .access import (
+    BACKUPS,
+    DASHBOARDS,
+    HELPERS,
+    MARKETPLACE,
+    MUSIC_ASSISTANT,
+    SCRIPTS,
+    disabled_groups,
+    group_enabled,
+    require_access,
+    require_group,
+)
 from .common import (
     backup_file,
     find_backup,
     list_backups,
     relative_backup,
-    require_admin,
     write_lock,
 )
 from .const import DOMAIN
@@ -482,10 +493,25 @@ def _kind_for_backup(base: str) -> _Kind | None:
     return None
 
 
+def _group_for_backup(base: str) -> str | None:
+    """Return the group of tools that backups with this base name belong to."""
+    if _kind_for_backup(base):
+        return SCRIPTS
+    if base.startswith(DASHBOARD_BACKUP_PREFIX):
+        return DASHBOARDS
+    if helper_for_backup(base):
+        return HELPERS
+    return MUSIC_ASSISTANT if is_music_backup(base) else None
+
+
 async def _list_backups(hass: HomeAssistant, limit: int) -> dict[str, Any]:
     found = await hass.async_add_executor_job(list_backups, hass.config.config_dir)
     result = []
     for base, backups in sorted(found.items()):
+        # Backups of a group that is turned off can't be restored either.
+        tool_group = _group_for_backup(base)
+        if tool_group is None or not group_enabled(hass, tool_group):
+            continue
         group: dict[str, Any]
         if kind := _kind_for_backup(base):
             group = {"kind": kind.domain, "file": kind.path}
@@ -494,14 +520,12 @@ async def _list_backups(hass: HomeAssistant, limit: int) -> dict[str, Any]:
             group = {"kind": "dashboard", "url_path": url_path}
         elif helper := helper_for_backup(base):
             group = {"kind": "helper", "type": helper[0], "id": helper[1]}
-        elif is_music_backup(base):
+        else:
             _, path = await hass.async_add_executor_job(
                 find_backup, hass.config.config_dir, backups[0]["backup"]
             )
             text = await hass.async_add_executor_job(_read_text, path)
             group = describe_music_backup(base, text)
-        else:
-            continue
         result.append({**group, "total": len(backups), "backups": backups[:limit]})
     return {"backups": result}
 
@@ -512,6 +536,9 @@ async def _restore_backup(
     base, path = await hass.async_add_executor_job(
         find_backup, hass.config.config_dir, name
     )
+    if (tool_group := _group_for_backup(base)) is None:
+        raise HomeAssistantError(f"'{name}' is not a backup these tools can restore.")
+    require_group(hass, tool_group)
     # Read it now: backing up the current file can prune the oldest backup.
     text = await hass.async_add_executor_job(_read_text, path)
     if kind := _kind_for_backup(base):
@@ -521,9 +548,7 @@ async def _restore_backup(
         return await restore_dashboard(hass, url_path, text, dry_run)
     if helper := helper_for_backup(base):
         return await restore_helper(hass, *helper, text, dry_run)
-    if is_music_backup(base):
-        return await restore_music_backup(hass, base, text, dry_run)
-    raise HomeAssistantError(f"'{name}' is not a backup these tools can restore.")
+    return await restore_music_backup(hass, base, text, dry_run)
 
 
 # --- tools --------------------------------------------------------------------
@@ -580,7 +605,7 @@ class SaveConfigTool(Tool):
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
     ) -> ToolResult:
         """Save the configuration."""
-        await require_admin(hass, llm_context)
+        await require_access(hass, llm_context, SCRIPTS)
         args = self.parameters(tool_input.tool_args)
         kind = KINDS[args["kind"]]
         try:
@@ -625,7 +650,7 @@ class DeleteConfigTool(Tool):
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
     ) -> ToolResult:
         """Delete the configuration."""
-        await require_admin(hass, llm_context)
+        await require_access(hass, llm_context, SCRIPTS)
         args = self.parameters(tool_input.tool_args)
         try:
             result = await _delete(hass, KINDS[args["kind"]], args["key"])
@@ -665,7 +690,7 @@ class ListBackupsTool(Tool):
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
     ) -> ToolResult:
         """List the backups."""
-        await require_admin(hass, llm_context)
+        await require_access(hass, llm_context, BACKUPS)
         args = self.parameters(tool_input.tool_args)
         return ToolResult(data=await _list_backups(hass, args["limit"]))
 
@@ -706,7 +731,7 @@ class RestoreBackupTool(Tool):
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
     ) -> ToolResult:
         """Restore the backup."""
-        await require_admin(hass, llm_context)
+        await require_access(hass, llm_context, BACKUPS)
         args = self.parameters(tool_input.tool_args)
         try:
             result = await _restore_backup(hass, args["backup"], args["dry_run"])
@@ -724,25 +749,24 @@ def async_get_tools(
         return None
     if not hass.config_entries.async_loaded_entries(DOMAIN):
         return None
-    # Music Assistant's tools are only there while Home Assistant is connected to it.
-    music = music_assistant_loaded(hass)
-    marketplace = marketplace_loaded(hass)
-    prompts = [PROMPT, DASHBOARD_PROMPT, HELPER_PROMPT, BACKUP_PROMPT]
-    if music:
-        prompts.append(MUSIC_PROMPT)
-    if marketplace:
-        prompts.append(MARKETPLACE_PROMPT)
-    return LLMTools(
-        tools=[
-            SaveConfigTool(),
-            DeleteConfigTool(),
-            *(t() for t in DASHBOARD_TOOLS),
-            *(t() for t in HELPER_TOOLS),
-            ListBackupsTool(),
-            RestoreBackupTool(),
-            *(t() for t in (MUSIC_TOOLS if music else ())),
-            *(t() for t in (MARKETPLACE_TOOLS if marketplace else ())),
-            RequestFeatureTool(),
-        ],
-        prompt=" ".join(prompts),
-    )
+    # Each group can be turned off in this integration's settings. Music Assistant's
+    # and the Marketplace's tools also need their integration to be running.
+    offered: list[tuple[str, bool, tuple[type[Tool], ...], str]] = [
+        (SCRIPTS, True, (SaveConfigTool, DeleteConfigTool), PROMPT),
+        (DASHBOARDS, True, DASHBOARD_TOOLS, DASHBOARD_PROMPT),
+        (HELPERS, True, HELPER_TOOLS, HELPER_PROMPT),
+        (BACKUPS, True, (ListBackupsTool, RestoreBackupTool), BACKUP_PROMPT),
+        (MUSIC_ASSISTANT, music_assistant_loaded(hass), MUSIC_TOOLS, MUSIC_PROMPT),
+        (MARKETPLACE, marketplace_loaded(hass), MARKETPLACE_TOOLS, MARKETPLACE_PROMPT),
+    ]
+    tools: list[Tool] = []
+    prompts: list[str] = []
+    for group, available, group_tools, prompt in offered:
+        if available and group_enabled(hass, group):
+            tools.extend(tool() for tool in group_tools)
+            prompts.append(prompt)
+    if off := disabled_groups(hass):
+        prompts.append(
+            f"The user turned off MCP Config Editor's tools for: {'; '.join(off)}."
+        )
+    return LLMTools(tools=[*tools, RequestFeatureTool()], prompt=" ".join(prompts))

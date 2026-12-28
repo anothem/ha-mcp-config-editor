@@ -30,7 +30,8 @@ from homeassistant.helpers.llm import (
     ToolResult,
 )
 
-from .common import backup_data, relative_backup, require_admin, write_lock
+from .access import MUSIC_ASSISTANT, require_access
+from .common import backup_data, relative_backup, write_lock
 from .const import DOMAIN
 from .safety import UnsafeConfigError, parse_config_yaml
 
@@ -515,7 +516,7 @@ class _MusicTool(Tool):
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
     ) -> ToolResult:
         """Check the user, validate the arguments and run the tool."""
-        await require_admin(hass, llm_context)
+        await require_access(hass, llm_context, MUSIC_ASSISTANT)
         args = self.parameters(tool_input.tool_args)
         try:
             return ToolResult(data=await self._run(hass, args))

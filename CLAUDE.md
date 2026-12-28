@@ -24,6 +24,7 @@ A feature isn't done until everything users see describes it, **in the same PR a
 - **Not a separate MCP server.** The unofficial `ha-mcp` app was rejected because, via Nabu Casa, its webhook URL is the only credential. This integration adds no endpoint, URL or token.
 - **Tools offered only for `api_id == "homeassistant"`.** That API has `requires_admin=True` in core. Each tool also re-checks `user.is_admin` as defence in depth. Never offered to the `assist` API.
 - **Gated on a loaded config entry** (`hass.config_entries.async_loaded_entries(DOMAIN)`), so disabling or removing the integration removes the tools.
+- **Switches for groups of tools** (issue #13, `access.py`) are in the integration's options, and only a person can change them. Core's `config__start_flow` and `config__configure_flow` tools let an assistant submit any integration's options, so the options flow only runs for a request to the address the settings screen uses (`current_request`, path `/api/config/config_entries/options/flow`). Tool calls come in at `/api/mcp` or without a request, and anything unknown is refused. That replaced the first idea, a lock in `configuration.yaml`. Every tool calls `require_access` with its group, because a client can hold on to old tools; restoring or listing a backup also needs the group of what is in it. Missing options mean on. `request_feature` has no group and returns what is turned off. Backups and the notices after an install don't depend on the switches. A new tool needs a group: an existing one, or a new one in `GROUPS`, `translations/en.json` and the README.
 - **Mirrors core's config editor** (`homeassistant/components/config/{view,script,automation,scene}.py`): validate with the same validators (`script.config.async_validate_config_item`, `automation.config.async_validate_config_item`, scene `PLATFORM_SCHEMA`), then `load_yaml`, modify, `dump`, `write_utf8_file_atomic`, then reload. Key ordering matches the editors.
 - **Extra safety over core:** back up the file to `/config/mcp_config_editor_backups/` before every write (keeps 30 per file). After reload, if the reload failed or the entity is missing or `unavailable`, restore the backup and reload again.
 - **`config_yaml` is parsed with plain PyYAML (`safety.py`), never HA's `parse_yaml`.** HA's loader resolves `!include`/`!env_var` at parse time, which let an agent read any file (e.g. `.storage/auth`) or env var (`SUPERVISOR_TOKEN`) into `scripts.yaml`. Unit tests: `tests/test_safety.py`.
@@ -44,7 +45,8 @@ A feature isn't done until everything users see describes it, **in the same PR a
 ## Layout
 - `custom_components/mcp_config_editor/`
   - `__init__.py`: trivial setup/unload
-  - `config_flow.py`: single confirm step (`single_config_entry: true`)
+  - `config_flow.py`: single confirm step (`single_config_entry: true`), and the settings screen with the switches
+  - `access.py`: the groups of tools, whether each is on, and who may change that
   - `safety.py`: YAML parsing and webhook check (PyYAML only, testable without HA)
   - `helpers.py`: helper logic and tools (`mcp_config_editor__list_helpers`, `__save_helper`, `__delete_helper`)
   - `music_assistant.py`: Music Assistant logic and tools (`mcp_config_editor__ma_list_players`, `__ma_update_player`, `__ma_save_group`, `__ma_delete_group`)
@@ -59,6 +61,7 @@ A feature isn't done until everything users see describes it, **in the same PR a
 - `tests/test_code_check.py`: unit tests for `code_check.py`, needs only Python 3.14
 - `tests/test_docs.py`: checks that the README, diagram and setup dialog cover every tool, needs only Python
 - `tests/marketplace_test.py`: runs HA's real Marketplace against a catalog and repositories served locally (it replaces the default download profile), and installs for real
+- `tests/settings_test.py`: the switches, over HTTP, with HA's real MCP Server as the assistant and its options API as the person
 - `tests/e2e_test.py`: boots a **real** HA core from a temp config dir and exercises everything
 - `tests/music_assistant/`: a **real Music Assistant server** with two simulated speakers, for the Music Assistant tools
   - `install_server.py`: installs the pinned server version (`SERVER_VERSION`), or `--latest`, in `.venv-ma`
@@ -73,6 +76,7 @@ uv venv --python 3.14 .venv
 uv pip install --python .venv -r requirements-test.txt
 .venv/bin/python -W ignore tests/e2e_test.py   # ends with "ALL TESTS PASSED"
 .venv/bin/python -W ignore tests/marketplace_test.py   # ends with "ALL MARKETPLACE TESTS PASSED"
+.venv/bin/python -W ignore tests/settings_test.py   # ends with "ALL SETTINGS TESTS PASSED"
 ```
 The Music Assistant test needs its own server environment (about 1.6 GB):
 ```
@@ -85,7 +89,7 @@ It runs in its own workflow (`music-assistant.yml`): the pinned server on every 
 CI (`.github/workflows/`) runs the same test plus `hassfest` and HACS validation.
 Tracebacks for `ffmpeg`, `infrared` and `radio_frequency` during boot are unrelated optional components and can be ignored. `pytest-homeassistant-custom-component` had no release for 2026.12 at the time of writing (installing it downgrades HA), hence the bootstrap-based script.
 
-Status (27 Dec 2026): all e2e steps (1–35, plus 5b, 9b, 11b–11c and 19b–19e; 13–20 are dashboards, 21–29 backups, 30–34 helpers, 35 feature requests), all Music Assistant steps (1–11), all Marketplace steps (1–11), `tests/test_safety.py`, `tests/test_code_check.py` and `tests/test_docs.py` pass. MCP schema rendering was verified with `homeassistant.components.mcp_server.server._format_tool`.
+Status (27 Dec 2026): all e2e steps (1–35, plus 5b, 9b, 11b–11c and 19b–19e; 13–20 are dashboards, 21–29 backups, 30–34 helpers, 35 feature requests), all Music Assistant steps (1–11), all Marketplace steps (1–11), all settings steps (1–8), `tests/test_safety.py`, `tests/test_code_check.py` and `tests/test_docs.py` pass. MCP schema rendering was verified with `homeassistant.components.mcp_server.server._format_tool`.
 
 ## Facts checked against HA 2026.12.3 (for the README)
 - HACS is built in as **Marketplace** since 2026.11 (`homeassistant/components/marketplace`): Settings → Marketplace → Add from link. It still reads `hacs.json`, and rewrites relative README image paths to raw.githubusercontent.com. My link: `marketplace_repository` (`hacs_repository` is the legacy alias).
@@ -112,5 +116,5 @@ Done in the first commit: renamed from the working name "Claude Builder" (`claud
 1. **Watch the first CI run** and fix anything hassfest or HACS flag. HACS checks for brands, topics and description are ignored until the repo goes public.
 2. **Port the e2e script to pytest** once `pytest-homeassistant-custom-component` supports 2026.12+.
 3. **Before going public:** add repo topics and a description, cut GitHub releases so the Marketplace shows versions (`v0.1.1` done 20 Dec 2026, the first release, with the dashboard tools; `v0.2.0` adds dashboard settings, dry-run diffs, backups and helpers; `v0.3.0` adds the Music Assistant tools; `v0.4.0` adds Marketplace search, the code check and feature requests; `v0.5.0` compares installed integrations with the checked code). To release: check the docs rule above, bump `version` in `manifest.json` via a PR, merge, then create the release on `main` with tag `vX.Y.Z`, and consider submitting a brand icon to home-assistant/brands.
-4. **Possible features** are tracked as GitHub issues (label `enhancement`), not in the README: the next Marketplace steps (#13), agreed with the owner: turning tool groups on and off with a lock in `configuration.yaml` (an assistant can change options through core's flow tools); an AI review of the code is a maybe. Sound file tools (#23) need a design and security discussion with the owner first. Left out of the Music Assistant tools (#12): provider settings and which protocol a player uses. The owner sees whether tool groups should be configurable as a larger, later question. The feature request tool (#19), helpers (#5), dashboards (#4), their settings (#10), the dry-run diff (#7) and listing/restoring backups (#6) are done.
+4. **Possible features** are tracked as GitHub issues (label `enhancement`), not in the README: from the Marketplace issue (#13) only maybes are left: an AI review of the code, and an optional install tool, off by default (the owner parked it on 28 Dec 2026). Sound file tools (#23) need a design and security discussion with the owner first. Left out of the Music Assistant tools (#12): provider settings and which protocol a player uses. The feature request tool (#19), helpers (#5), dashboards (#4), their settings (#10), the dry-run diff (#7) and listing/restoring backups (#6) are done.
 5. **First real use once installed on the owner's Green:** "Kitchen Radio 1" and "Kitchen Radio 2" scripts on `media_player.kitchen` (Sonos Play) using the BBC UK HLS streams `http://as-hls-uk-live.akamaized.net/pool_74208725/live/uk/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8` and `.../pool_01505109/live/uk/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8`, plus Jazz FM via a Sonos favourite (direct AAC stream rejected with UPnP 714).
