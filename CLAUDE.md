@@ -82,7 +82,7 @@ uv pip install --python .venv -r requirements-test.txt
 .venv/bin/python -W ignore tests/marketplace_test.py   # ends with "ALL MARKETPLACE TESTS PASSED"
 .venv/bin/python -W ignore tests/settings_test.py   # ends with "ALL SETTINGS TESTS PASSED"
 ```
-The Music Assistant test needs its own server environment (about 1.6 GB):
+The Music Assistant test needs `ffmpeg` and its own server environment (about 1.6 GB):
 ```
 uv pip install --python .venv -r requirements-test-ma.txt
 python3 tests/music_assistant/install_server.py
