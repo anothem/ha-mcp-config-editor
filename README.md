@@ -31,7 +31,7 @@ Home Assistant's official **[Model Context Protocol Server](https://www.home-ass
 
 It can also manage your **Music Assistant** players and speaker groups, put back an earlier **backup**, and search the **Marketplace** for community integrations and check their code before you install one.
 
-There's no new server, port, URL or token: it plugs into the MCP Server you already use.
+There's no new server, port, URL or token: it plugs into the MCP Server you already use. And **you choose what an assistant gets**: each group of tools has its own switch, which a connected assistant can't flip.
 
 <br>
 
@@ -68,8 +68,8 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
   </tr>
   <tr>
     <td width="33%" valign="top">
-      <h3>🔐 Admins only</h3>
-      Offered only in Home Assistant's admin-only tool set, and every call re-checks that the user is an admin.
+      <h3>🔐 You're in charge</h3>
+      Switch off any group of tools you don't want an assistant to have. The rest is offered only in Home Assistant's admin-only tool set, and every call re-checks that the user is an admin.
     </td>
     <td width="33%" valign="top">
       <h3>🧱 No new attack surface</h3>
@@ -116,6 +116,8 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 | `mcp_config_editor__request_feature` | When none of the tools can do what you want, prepare a feature request for you to review and submit. |
 
 Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus what the MCP Server doesn't cover at all: dashboards, helper settings, backups, Music Assistant's settings and the Marketplace.
+
+You can [switch off any group of these tools](#choose-what-it-can-use). Only `request_feature` is always there; it just prepares a link.
 
 Helper tools work on helpers made in the UI. Ones defined in YAML are listed, but not edited.
 
@@ -164,7 +166,7 @@ Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards
   </tr>
   <tr>
     <td valign="top">🔌</td>
-    <td><b>Off switch.</b> The tools exist only while the integration is loaded. Disable or remove it and they disappear.</td>
+    <td><b>Off switches.</b> Turn off any group of tools in the integration's settings. It stops working straight away, for restoring backups too, and an assistant connected through the MCP Server can't open or change those settings. The tools exist only while the integration is loaded: disable or remove it and they all disappear.</td>
   </tr>
 </table>
 
@@ -175,6 +177,7 @@ Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards
 An AI assistant can be tricked by text it reads. A web page, an email or an integration's description can contain hidden instructions, and no assistant spots all of them. This is called **prompt injection**. The protections above work with every assistant, but some choices are yours:
 
 - **Let your AI app ask first.** Keep approval on for every tool that changes something. Every tool here is labelled as read-only or not, but apps use those labels differently.
+- **Turn off what you don't need.** [Switch off](#choose-what-it-can-use) the groups of tools you don't use. A tool that isn't there can't be misused.
 - **Keep other content out.** Don't let the assistant browse the web or read your email in the same chat that controls your home.
 - **Only want to ask questions?** Turn on **Read-only** in the MCP Server's options. It covers its main address (`/api/mcp`); each tool set also has its own address, which ignores this option.
 - **Before you install** something from the Marketplace, compare the name and author on its page with what you expected.
@@ -183,7 +186,7 @@ An AI assistant can be tricked by text it reads. A web page, an email or an inte
 
 **What the code check can't do.** It looks for plain warning signs, such as running system commands or reading login files, and lists the servers the code names. It never proves that code is safe: hidden behaviour can slip through, it doesn't look inside the extra packages an integration installs, and it doesn't check dashboard cards, themes or templates. What got installed can only be compared if that same version was checked first, and a difference is reported, not blocked. A warning isn't proof of harm either, as many good integrations have a reason for what they do.
 
-**What this integration can't limit.** Home Assistant's own AI tools are powerful too. They can run almost any action, including updating a community integration you already have.
+**What this integration can't limit.** Home Assistant's own AI tools are powerful too. They can run almost any action, including updating a community integration you already have. The switches here only cover this integration's tools, and can't stop someone, or an assistant, that uses Home Assistant signed in as you, for example in a browser.
 
 <br>
 
@@ -216,9 +219,22 @@ Copy `custom_components/mcp_config_editor` into `/config/custom_components/` and
 
 Or go to **Settings → Devices & services → Add integration → MCP Config Editor** and press **Submit**.
 
+### Choose what it can use
+
+Optional: everything is on to start with. Go to **Settings → Devices & services → MCP Config Editor** and press the **gear** (*Configure*) to switch groups of tools on or off:
+
+- Scripts, automations and scenes
+- Dashboards
+- Helpers
+- Backups
+- Music Assistant
+- Marketplace
+
+A change works straight away, without a restart. Backups are still made, and new Marketplace installs still checked, when their tools are off.
+
 ### Reconnect your assistant
 
-Home Assistant doesn't tell connected clients that new tools exist, so reconnect your MCP client (or start a new chat) to load the new tools. That's it.
+Home Assistant doesn't tell connected clients that new tools exist, so reconnect your MCP client (or start a new chat) to load the new tools. Do the same after changing what it can use. That's it.
 
 <br>
 
@@ -309,6 +325,14 @@ No. It can search the Marketplace, check an integration's code and give you a li
 </details>
 
 <details>
+<summary><b>Can I stop it from changing some things, such as my dashboards?</b></summary>
+<br>
+
+Yes. [Switch off](#choose-what-it-can-use) that group of tools in the integration's settings. Only a person can switch it back on: a connected assistant that tries to open or change these settings is refused.
+
+</details>
+
+<details>
 <summary><b>Can non-admin users use it?</b></summary>
 <br>
 
@@ -339,6 +363,7 @@ uv venv --python 3.14 .venv
 uv pip install --python .venv -r requirements-test.txt
 .venv/bin/python -W ignore tests/e2e_test.py   # ends with "ALL TESTS PASSED"
 .venv/bin/python -W ignore tests/marketplace_test.py   # ends with "ALL MARKETPLACE TESTS PASSED"
+.venv/bin/python -W ignore tests/settings_test.py   # ends with "ALL SETTINGS TESTS PASSED"
 ```
 
 The Music Assistant tools are tested against a real Music Assistant server with simulated speakers; [CLAUDE.md](CLAUDE.md) explains how to run it.

@@ -243,13 +243,17 @@ async def main() -> None:
     for key in ("title", "description"):
         strings[f"component.mcp_config_editor.issues.code_check.{key}"].format(**issue.translation_placeholders)
 
-    print("6. an update of a clean integration to a version with warnings is noticed")
+    print("6. an update of a clean integration to a version with warnings is noticed, even with the tools turned off")
+    hass.config_entries.async_update_entry(ours, options={"marketplace": False})
+    assert not marketplace_tools(await get_api())
     publish("Good/HomeAssistant-OctopusEnergy", "v2.0.0",
             integration("octopus_energy", CLEAN + RUNS, "custom_components/octopus_energy/", "2.0.0"))
     octopus = manager.repositories.get_by_full_name("Good/HomeAssistant-OctopusEnergy")
     octopus.data.last_version = "v2.0.0"
     await install("Good/HomeAssistant-OctopusEnergy")
     octopus_notice = next(i for i in notices() if i.startswith("code_check_101_"))
+    hass.config_entries.async_update_entry(ours, options={})
+    assert marketplace_tools(await get_api())
 
     print("7. an ignored notice stays ignored, until an update adds a new kind")
     ir.async_ignore_issue(hass, "mcp_config_editor", octopus_notice, True)

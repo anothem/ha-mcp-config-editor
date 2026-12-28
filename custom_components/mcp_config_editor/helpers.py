@@ -29,10 +29,10 @@ from homeassistant.helpers.llm import (
 )
 from homeassistant.util.yaml import dump
 
+from .access import HELPERS, require_access
 from .common import (
     backup_data,
     relative_backup,
-    require_admin,
     storage_collection,
     write_lock,
 )
@@ -324,7 +324,7 @@ class _HelperTool(Tool):
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
     ) -> ToolResult:
         """Check the user, validate the arguments and run the tool."""
-        await require_admin(hass, llm_context)
+        await require_access(hass, llm_context, HELPERS)
         args = self.parameters(tool_input.tool_args)
         try:
             return ToolResult(data=await self._run(hass, args))

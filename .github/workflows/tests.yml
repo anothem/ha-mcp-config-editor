@@ -26,6 +26,10 @@ jobs:
         run: |
           .venv/bin/python -W ignore tests/marketplace_test.py | tee marketplace.log
           grep -q "ALL MARKETPLACE TESTS PASSED" marketplace.log
+      - name: Only a person can switch groups of tools on or off
+        run: |
+          .venv/bin/python -W ignore tests/settings_test.py | tee settings.log
+          grep -q "ALL SETTINGS TESTS PASSED" settings.log
       - name: End-to-end test against a real Home Assistant core
         run: |
           .venv/bin/python -W ignore tests/e2e_test.py | tee e2e.log
