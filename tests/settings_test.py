@@ -32,6 +32,7 @@ TOOLS = {
     # Not offered here, because Music Assistant isn't connected
     "music_assistant": set(),
     "marketplace": {"marketplace_search", "marketplace_check_code"},
+    "discovered_devices": {"ignore_discovery"},
 }
 
 

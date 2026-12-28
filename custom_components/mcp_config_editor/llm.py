@@ -45,6 +45,7 @@ from homeassistant.util.yaml import dump, load_yaml
 from .access import (
     BACKUPS,
     DASHBOARDS,
+    DISCOVERY,
     HELPERS,
     MARKETPLACE,
     MUSIC_ASSISTANT,
@@ -68,6 +69,7 @@ from .dashboards import (
     DASHBOARD_TOOLS,
     restore_dashboard,
 )
+from .discovery import DISCOVERY_PROMPT, DISCOVERY_TOOLS
 from .feedback import RequestFeatureTool
 from .helpers import HELPER_PROMPT, HELPER_TOOLS, helper_for_backup, restore_helper
 from .marketplace import MARKETPLACE_PROMPT, MARKETPLACE_TOOLS, marketplace_loaded
@@ -758,6 +760,7 @@ def async_get_tools(
         (BACKUPS, True, (ListBackupsTool, RestoreBackupTool), BACKUP_PROMPT),
         (MUSIC_ASSISTANT, music_assistant_loaded(hass), MUSIC_TOOLS, MUSIC_PROMPT),
         (MARKETPLACE, marketplace_loaded(hass), MARKETPLACE_TOOLS, MARKETPLACE_PROMPT),
+        (DISCOVERY, True, DISCOVERY_TOOLS, DISCOVERY_PROMPT),
     ]
     tools: list[Tool] = []
     prompts: list[str] = []

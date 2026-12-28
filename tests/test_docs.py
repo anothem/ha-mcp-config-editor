@@ -20,6 +20,7 @@ TOPICS: dict[str, tuple[str, ...]] = {
     "helpers.py": ("helper",),
     "music_assistant.py": ("music assistant",),
     "marketplace.py": ("marketplace",),
+    "discovery.py": ("discovered device",),
     "feedback.py": (),  # Described under "Ideas and feedback"
 }
 
