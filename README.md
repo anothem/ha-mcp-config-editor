@@ -29,7 +29,7 @@ Home Assistant's official **[Model Context Protocol Server](https://www.home-ass
 
 **MCP Config Editor** fills that gap. Ask in plain language for *"a scene for movie night"*, *"an automation that turns the porch light on at sunset"*, *"a dashboard for the kitchen tablet"* or *"a helper that counts the coffees"*, and your assistant saves it straight into Home Assistant. It's checked with the same validators as the built-in editors, the previous version is backed up first, and the change is rolled back automatically if anything goes wrong.
 
-It can also manage your **Music Assistant** players and speaker groups, ignore **discovered devices** you don't want, put back an earlier **backup**, and search the **Marketplace** for community integrations and check their code before you install one.
+It can also manage your **Music Assistant** players and speaker groups, ignore **discovered devices** you don't want, use your own **chimes** in announcements, put back an earlier **backup**, and search the **Marketplace** for community integrations and check their code before you install one.
 
 There's no new server, port, URL or token: it plugs into the MCP Server you already use. And **you choose what an assistant gets**: each group of tools has its own switch, which a connected assistant can't flip.
 
@@ -41,7 +41,7 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
   <tr>
     <td width="33%" valign="top">
       <h3>🛠️ Create &amp; edit</h3>
-      Scripts, automations, scenes, dashboards and helpers: create new ones or replace existing ones, including those you made in the UI.
+      Scripts, automations, scenes, dashboards and helpers: create new ones or replace existing ones, including those you made in the UI. Also knows how to use your own chimes in announcements.
     </td>
     <td width="33%" valign="top">
       <h3>🗑️ Delete &amp; tidy up</h3>
@@ -87,7 +87,7 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
 ## 🧭 How it works
 
 <p align="center">
-  <img src="docs/assets/how-it-works.svg" width="100%" alt="Diagram: your AI client signs in with Home Assistant OAuth to the official MCP Server at /api/mcp. It exposes the admin-only Home Assistant tool set, to which MCP Config Editor adds tools for scripts, automations and scenes, dashboards and helpers, backups, discovered devices, Music Assistant and the Marketplace. Changes to scripts.yaml, automations.yaml and scenes.yaml are validated, backed up, written and reloaded, keeping the last 30 backups.">
+  <img src="docs/assets/how-it-works.svg" width="100%" alt="Diagram: your AI client signs in with Home Assistant OAuth to the official MCP Server at /api/mcp. It exposes the admin-only Home Assistant tool set, to which MCP Config Editor adds tools for scripts, automations and scenes, dashboards and helpers, backups, discovered devices, chimes for announcements, Music Assistant and the Marketplace. Changes to scripts.yaml, automations.yaml and scenes.yaml are validated, backed up, written and reloaded, keeping the last 30 backups.">
 </p>
 
 MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` integration discovers it and adds these tools to the **"Home Assistant"** tool set, which the MCP Server already exposes to your assistant:
@@ -96,6 +96,7 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 |:--|:--|
 | `mcp_config_editor__save_config` | Create or replace a script, automation or scene. Set `dry_run` to validate it and get a diff of what would change, without saving. |
 | `mcp_config_editor__delete_config` | Delete a script, automation or scene. |
+| `mcp_config_editor__list_sounds` | List your own sounds, such as chimes, with the address and action to use in an announcement, and how to add one. |
 | `mcp_config_editor__list_dashboards` | List dashboards: url, title, icon, mode, and whether they can be edited. |
 | `mcp_config_editor__get_dashboard_config` | Read a dashboard's configuration as YAML, as in its raw configuration editor. |
 | `mcp_config_editor__create_dashboard` | Add a new dashboard, like **Settings → Dashboards → Add dashboard**. |
@@ -116,9 +117,11 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 | `mcp_config_editor__ignore_discovery` | Ignore a device or service that Home Assistant discovered and you don't want, like the **Ignore** button in **Settings → Devices & services**. |
 | `mcp_config_editor__request_feature` | When none of the tools can do what you want, prepare a feature request for you to review and submit. |
 
-Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus what the MCP Server doesn't cover at all: dashboards, helper settings, backups, Music Assistant's settings, ignoring discovered devices and the Marketplace.
+Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus what the MCP Server doesn't cover at all: dashboards, helper settings, backups, Music Assistant's settings, sounds for announcements, ignoring discovered devices and the Marketplace.
 
 You can [switch off any group of these tools](#choose-what-it-can-use). Only `request_feature` is always there; it just prepares a link.
+
+For **announcements with your own chime**, put the sound file in a `www/sounds` folder next to `configuration.yaml`, with a file app such as Samba share or File editor. If the `www` folder is new, restart Home Assistant once. The assistant can't put files there itself, but it can see which sounds there are and use them. Anyone who can reach your Home Assistant can open files in `www` without logging in, so don't keep anything private there.
 
 Helper tools work on helpers made in the UI. Ones defined in YAML are listed, but not edited.
 
@@ -226,7 +229,7 @@ Or go to **Settings → Devices & services → Add integration → MCP Config Ed
 
 Optional: everything is on to start with. Go to **Settings → Devices & services → MCP Config Editor** and press the **gear** (*Configure*) to switch groups of tools on or off:
 
-- Scripts, automations and scenes
+- Scripts, automations and scenes (and listing your sounds)
 - Dashboards
 - Helpers
 - Backups
@@ -247,6 +250,8 @@ Home Assistant doesn't tell connected clients that new tools exist, so reconnect
 > 🎵 *"Make a script called Kitchen Radio that plays BBC Radio 2 on the kitchen speaker."*
 
 > 🌅 *"Add an automation that turns the porch light on at sunset and off at 11 pm."*
+
+> 🔔 *"When the washing machine finishes, play my washer chime in the kitchen and say it's done."*
 
 > 🎬 *"Create a Movie Night scene: lounge lights at 20 %, warm white, and the TV on."*
 

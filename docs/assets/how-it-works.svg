@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="500" viewBox="0 0 1280 500" role="img" aria-labelledby="t d">
   <title id="t">How MCP Config Editor fits into Home Assistant</title>
-  <desc id="d">Any MCP client signs in with Home Assistant's own OAuth login to the official MCP Server. The server exposes the admin-only Home Assistant LLM API, which MCP Config Editor adds its tools to. Those tools edit scripts.yaml, automations.yaml, scenes.yaml, dashboards and helpers, keeping backups, and cover Music Assistant, the Marketplace and discovered devices too.</desc>
+  <desc id="d">Any MCP client signs in with Home Assistant's own OAuth login to the official MCP Server. The server exposes the admin-only Home Assistant LLM API, which MCP Config Editor adds its tools to. Those tools edit scripts.yaml, automations.yaml, scenes.yaml, dashboards and helpers, keeping backups, and cover Music Assistant, the Marketplace, discovered devices and chimes for announcements too.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#0A1022"/><stop offset="1" stop-color="#111A36"/>
@@ -96,7 +96,7 @@
         <text x="20" y="79" font-size="13" fill="#E6EDF7"><tspan fill="#22C55E" font-weight="700">+ </tspan>scripts, automations, scenes</text>
         <text x="20" y="98" font-size="13" fill="#E6EDF7"><tspan fill="#22C55E" font-weight="700">+ </tspan>dashboards, helpers, backups</text>
         <text x="20" y="117" font-size="13" fill="#E6EDF7"><tspan fill="#22C55E" font-weight="700">+ </tspan>Music Assistant, Marketplace</text>
-        <text x="20" y="136" font-size="13" fill="#E6EDF7"><tspan fill="#22C55E" font-weight="700">+ </tspan>ignoring discovered devices</text>
+        <text x="20" y="136" font-size="13" fill="#E6EDF7"><tspan fill="#22C55E" font-weight="700">+ </tspan>discovered devices, chimes</text>
       </g>
 
       <!-- down to files -->

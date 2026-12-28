@@ -18,11 +18,14 @@ import shutil
 import socket
 import tempfile
 from types import MappingProxyType
+import wave
 
 from homeassistant import bootstrap, runner
+from homeassistant.components.http.static import RESPONSE_CACHE
 from homeassistant.config_entries import SOURCE_USER, ConfigEntry, ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import Context
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import (
     area_registry as ar,
     device_registry as dr,
@@ -257,6 +260,37 @@ async def tool_tests(hass, entry, first, second, entity, configs) -> None:
     await hass.async_block_till_done()
     assert music_tools(await get_api()) == expected
 
+    print("12. an announcement plays the user's own chime from Home Assistant")
+    data = await call("list_sounds")
+    assert data["ready"] and "play_announcement" in data["to_use_a_sound"], data
+    chime, voice = (sound["url"] for sound in data["sounds"])
+    assert chime.endswith("/local/sounds/chime%201.wav"), chime
+    speaker = await wait_for("speaker is back", lambda: entity(first))
+    await wait_for("speaker is available", lambda: mass.players.get(first).available)
+
+    async def announce(**data):
+        await hass.services.async_call(
+            DOMAIN, "play_announcement", {"entity_id": speaker, "url": voice, **data}, blocking=True
+        )
+
+    # Home Assistant remembers the static files that it served
+    def fetched():
+        return {name for name, _ in RESPONSE_CACHE.keys()}
+
+    assert not fetched() & {"sounds/chime 1.wav", "sounds/voice.wav"}
+    await announce(use_pre_announce=True, pre_announce_url=chime)
+    await wait_for(
+        "the server fetched the chime and the message",
+        lambda: {"sounds/chime 1.wav", "sounds/voice.wav"} <= fetched(),
+    )
+    # Why the tool gives a plain address: this is refused
+    try:
+        await announce(use_pre_announce=True, pre_announce_url="media-source://media_source/local/chime.wav")
+    except HomeAssistantError as err:
+        print("   media-source refused:", err)
+    else:
+        raise AssertionError("Music Assistant now accepts media-source:// for a chime")
+
 
 async def main() -> None:
     from music_assistant_models.errors import InsufficientPermissions
@@ -266,9 +300,15 @@ async def main() -> None:
         with socket.create_server(("127.0.0.1", 0)) as sock:
             port = sock.getsockname()[1]
         Path(cfg, "configuration.yaml").write_text(
-            "homeassistant:\n  name: Test\nllm:\n"
+            f"homeassistant:\n  name: Test\n  internal_url: http://127.0.0.1:{port}\nllm:\nfrontend:\n"
             f"http:\n  server_host: 127.0.0.1\n  server_port: {port}\n"
         )
+        sounds = Path(cfg, "www", "sounds")
+        sounds.mkdir(parents=True)
+        for name in ("chime 1.wav", "voice.wav"):
+            with wave.open(str(sounds / name), "wb") as file:
+                file.setparams((1, 2, 8000, 0, "NONE", ""))
+                file.writeframes(b"\0\x10" * 8000)
         shutil.copytree(
             HERE.parents[1] / "custom_components", Path(cfg, "custom_components")
         )
