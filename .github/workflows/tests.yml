@@ -30,6 +30,10 @@ jobs:
         run: |
           .venv/bin/python -W ignore tests/settings_test.py | tee settings.log
           grep -q "ALL SETTINGS TESTS PASSED" settings.log
+      - name: Sounds, and that nothing is fetched from the local network
+        run: |
+          .venv/bin/python -W ignore tests/sounds_test.py | tee sounds.log
+          grep -q "ALL SOUND TESTS PASSED" sounds.log
       - name: End-to-end test against a real Home Assistant core
         run: |
           .venv/bin/python -W ignore tests/e2e_test.py | tee e2e.log

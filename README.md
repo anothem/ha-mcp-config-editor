@@ -29,7 +29,7 @@ Home Assistant's official **[Model Context Protocol Server](https://www.home-ass
 
 **MCP Config Editor** fills that gap. Ask in plain language for *"a scene for movie night"*, *"an automation that turns the porch light on at sunset"*, *"a dashboard for the kitchen tablet"* or *"a helper that counts the coffees"*, and your assistant saves it straight into Home Assistant. It's checked with the same validators as the built-in editors, the previous version is backed up first, and the change is rolled back automatically if anything goes wrong.
 
-It can also manage your **Music Assistant** players and speaker groups, ignore **discovered devices** you don't want, use your own **chimes** in announcements, put back an earlier **backup**, and search the **Marketplace** for community integrations and check their code before you install one.
+It can also manage your **Music Assistant** players and speaker groups, ignore **discovered devices** you don't want, add your own **chimes** and use them in announcements, put back an earlier **backup**, and search the **Marketplace** for community integrations and check their code before you install one.
 
 There's no new server, port, URL or token: it plugs into the MCP Server you already use. And **you choose what an assistant gets**: each group of tools has its own switch, which a connected assistant can't flip.
 
@@ -41,7 +41,7 @@ There's no new server, port, URL or token: it plugs into the MCP Server you alre
   <tr>
     <td width="33%" valign="top">
       <h3>🛠️ Create &amp; edit</h3>
-      Scripts, automations, scenes, dashboards and helpers: create new ones or replace existing ones, including those you made in the UI. Also knows how to use your own chimes in announcements.
+      Scripts, automations, scenes, dashboards and helpers: create new ones or replace existing ones, including those you made in the UI. Also adds your own chimes and plays them in announcements.
     </td>
     <td width="33%" valign="top">
       <h3>🗑️ Delete &amp; tidy up</h3>
@@ -96,7 +96,6 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 |:--|:--|
 | `mcp_config_editor__save_config` | Create or replace a script, automation or scene. Set `dry_run` to validate it and get a diff of what would change, without saving. |
 | `mcp_config_editor__delete_config` | Delete a script, automation or scene. |
-| `mcp_config_editor__list_sounds` | List your own sounds, such as chimes, with the address and action to use in an announcement, and how to add one. |
 | `mcp_config_editor__list_dashboards` | List dashboards: url, title, icon, mode, and whether they can be edited. |
 | `mcp_config_editor__get_dashboard_config` | Read a dashboard's configuration as YAML, as in its raw configuration editor. |
 | `mcp_config_editor__create_dashboard` | Add a new dashboard, like **Settings → Dashboards → Add dashboard**. |
@@ -115,13 +114,16 @@ MCP Config Editor is an **LLM tools platform**. Home Assistant's built-in `llm` 
 | `mcp_config_editor__marketplace_search` | Search the Marketplace for community integrations, dashboard cards, themes and templates. You get a link to install one yourself. |
 | `mcp_config_editor__marketplace_check_code` | Check a community integration's code for warning signs before you install it, and afterwards whether what got installed is the code that was checked. |
 | `mcp_config_editor__ignore_discovery` | Ignore a device or service that Home Assistant discovered and you don't want, like the **Ignore** button in **Settings → Devices & services**. |
+| `mcp_config_editor__list_sounds` | List your own sounds, such as chimes, with the address and action to use in an announcement. |
+| `mcp_config_editor__add_sound` | Copy a sound (MP3, WAV, OGG or FLAC, at most 5 MB) from an `https` address on the internet into Home Assistant. |
+| `mcp_config_editor__delete_sound` | Delete a sound, unless an automation or script still uses it. |
 | `mcp_config_editor__request_feature` | When none of the tools can do what you want, prepare a feature request for you to review and submit. |
 
 Your assistant keeps using the MCP Server's own tools to **read** scripts, automations and scenes and **run** them. These tools add the missing **write**, plus what the MCP Server doesn't cover at all: dashboards, helper settings, backups, Music Assistant's settings, sounds for announcements, ignoring discovered devices and the Marketplace.
 
 You can [switch off any group of these tools](#choose-what-it-can-use). Only `request_feature` is always there; it just prepares a link.
 
-For **announcements with your own chime**, put the sound file in a `www/sounds` folder next to `configuration.yaml`, with a file app such as Samba share or File editor. If the `www` folder is new, restart Home Assistant once. The assistant can't put files there itself, but it can see which sounds there are and use them. Anyone who can reach your Home Assistant can open files in `www` without logging in, so don't keep anything private there.
+For **announcements with your own chime**, give the assistant the address of the sound file. It's copied into the `www/sounds` folder next to `configuration.yaml`, so the chime doesn't depend on the internet afterwards. For a file that isn't online, copy it there yourself with a file app such as Samba share or File editor. If the `www` folder was new and other things are in it too, Home Assistant has to be restarted once; the assistant tells you. Anyone who can reach your Home Assistant can open files in `www` without logging in, so don't keep anything private there. A deleted or replaced sound is copied to `/config/mcp_config_editor_backups/sounds/`; `list_backups` doesn't show these, so copy one back by hand if you need it.
 
 Helper tools work on helpers made in the UI. Ones defined in YAML are listed, but not edited.
 
@@ -165,6 +167,10 @@ Dashboard tools work on dashboards made in the UI (**storage mode**). Dashboards
   <tr>
     <td valign="top">🌐</td>
     <td><b>No public webhooks.</b> Webhook triggers with <code>local_only: false</code> are refused, in automations and in scripts' <code>wait_for_trigger</code>, so the AI can't create an internet-reachable URL whose id is the only credential.</td>
+  </tr>
+  <tr>
+    <td valign="top">🔔</td>
+    <td><b>Only sounds, only from the internet.</b> A sound is downloaded over <code>https</code>, and addresses that lead into your home network are refused, also after a redirect. Its contents must be MP3, WAV, OGG or FLAC audio of at most 5 MB, and it's saved in the one <code>www/sounds</code> folder under a plain file name.</td>
   </tr>
   <tr>
     <td valign="top">🛍️</td>
@@ -229,13 +235,14 @@ Or go to **Settings → Devices & services → Add integration → MCP Config Ed
 
 Optional: everything is on to start with. Go to **Settings → Devices & services → MCP Config Editor** and press the **gear** (*Configure*) to switch groups of tools on or off:
 
-- Scripts, automations and scenes (and listing your sounds)
+- Scripts, automations and scenes
 - Dashboards
 - Helpers
 - Backups
 - Music Assistant
 - Marketplace
 - Discovered devices
+- Sounds for announcements
 
 A change works straight away, without a restart. Backups are still made, and new Marketplace installs still checked, when their tools are off.
 
@@ -252,6 +259,8 @@ Home Assistant doesn't tell connected clients that new tools exist, so reconnect
 > 🌅 *"Add an automation that turns the porch light on at sunset and off at 11 pm."*
 
 > 🔔 *"When the washing machine finishes, play my washer chime in the kitchen and say it's done."*
+
+> 📥 *"Add the chime from this address to Home Assistant: https://…/ding.mp3"*
 
 > 🎬 *"Create a Movie Night scene: lounge lights at 20 %, warm white, and the TV on."*
 

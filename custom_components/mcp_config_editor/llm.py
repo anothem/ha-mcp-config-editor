@@ -50,6 +50,7 @@ from .access import (
     MARKETPLACE,
     MUSIC_ASSISTANT,
     SCRIPTS,
+    SOUNDS,
     disabled_groups,
     group_enabled,
     require_access,
@@ -82,7 +83,7 @@ from .music_assistant import (
     restore_music_backup,
 )
 from .safety import UnsafeConfigError, check_no_public_webhooks, parse_config_yaml
-from .sounds import ListSoundsTool
+from .sounds import SOUND_PROMPT, SOUND_TOOLS
 
 PROMPT = (
     "Use mcp_config_editor__save_config to create or update scripts, automations "
@@ -90,9 +91,7 @@ PROMPT = (
     "current configuration first with script__get_config, "
     "automation__get_config or scene__get_config, and send the complete new "
     "configuration, not a partial one. Use dry_run to check a configuration "
-    "and see a diff of what would change, without saving it. For an "
-    "announcement with the user's own chime, call "
-    "mcp_config_editor__list_sounds first."
+    "and see a diff of what would change, without saving it."
 )
 
 BACKUP_PROMPT = (
@@ -759,13 +758,14 @@ def async_get_tools(
     # Each group can be turned off in this integration's settings. Music Assistant's
     # and the Marketplace's tools also need their integration to be running.
     offered: list[tuple[str, bool, tuple[type[Tool], ...], str]] = [
-        (SCRIPTS, True, (SaveConfigTool, DeleteConfigTool, ListSoundsTool), PROMPT),
+        (SCRIPTS, True, (SaveConfigTool, DeleteConfigTool), PROMPT),
         (DASHBOARDS, True, DASHBOARD_TOOLS, DASHBOARD_PROMPT),
         (HELPERS, True, HELPER_TOOLS, HELPER_PROMPT),
         (BACKUPS, True, (ListBackupsTool, RestoreBackupTool), BACKUP_PROMPT),
         (MUSIC_ASSISTANT, music_assistant_loaded(hass), MUSIC_TOOLS, MUSIC_PROMPT),
         (MARKETPLACE, marketplace_loaded(hass), MARKETPLACE_TOOLS, MARKETPLACE_PROMPT),
         (DISCOVERY, True, DISCOVERY_TOOLS, DISCOVERY_PROMPT),
+        (SOUNDS, True, SOUND_TOOLS, SOUND_PROMPT),
     ]
     tools: list[Tool] = []
     prompts: list[str] = []
